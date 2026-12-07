@@ -249,6 +249,15 @@ test('the editorial gallery supports keyboard navigation with reduced motion', a
   await expect(previous).toBeDisabled();
   const photo = page.locator('.studio-hero-photo img');
   await expect(photo).toHaveCSS('transform', 'none');
+  const celImage = page.locator('.home-split-media img');
+  await page.getByRole('button', { name: 'Luz neutra' }).click();
+  const neutral = await celImage.evaluate((image) => getComputedStyle(image).filter);
+  await page.getByRole('button', { name: 'Luz quente' }).click();
+  const warm = await celImage.evaluate((image) => getComputedStyle(image).filter);
+  expect(warm).not.toBe(neutral);
+  await page.getByRole('button', { name: 'Luz fria' }).click();
+  await expect(celImage).not.toHaveCSS('filter', neutral);
+  await expect(celImage).not.toHaveCSS('filter', warm);
   await page.route('https://www.youtube-nocookie.com/embed/**', (route) =>
     route.fulfill({ body: '<html></html>', contentType: 'text/html' }),
   );

@@ -19,3 +19,5 @@ Budget search reads paints from the same cached open catalog and search function
 The budget persists individual edits against the latest draft under the same Web Locks mechanism used by saved recipes. Separate fields merge across tabs. Edits to the same field follow the last successful write. Academy completion applies changes to the latest stored lesson list. Where Web Locks are unavailable, writes use a synchronous read and update as a fallback.
 
 The public build generates entry files from the route inventory, Academy courses and content selections. Invalid paths get a distinct 404 page. The UI writes direct paths and accepts older fragment links. Image extraction reads PNG, JPEG and WebP dimensions before decoding and preserves the previous reference if a replacement fails.
+
+O checklist de materiais da Academia guarda as marcações de cada etapa e do kit inicial no navegador. No orçamento, os presets guardam cópias dos insumos para reutilização. Preparar a proposta registra a quantidade de peças e o total no rascunho antes de limpar os custos do lote, preservando o cálculo disponível para exportação.

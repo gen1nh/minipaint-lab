@@ -32,6 +32,8 @@ export type MaterialCostDraft = {
   batch: string;
   materials: MaterialEntry[];
   proposal: ProposalFields;
+  presets?: MaterialEntry[];
+  prepared?: { pieces: number; total: number };
 };
 
 export const emptyMaterialCostDraft: MaterialCostDraft = {
@@ -63,7 +65,7 @@ export function readMaterialCostDraft(): MaterialCostDraft | undefined {
       localStorage.getItem(materialCostDraftKey) ?? 'null',
     );
     if (!decoded || typeof decoded !== 'object') return;
-    const { batch, materials, proposal } =
+    const { batch, materials, proposal, presets, prepared } =
       decoded as Partial<MaterialCostDraft>;
     if (
       typeof batch !== 'string' ||
@@ -77,7 +79,28 @@ export function readMaterialCostDraft(): MaterialCostDraft | undefined {
       const value = proposal?.[key];
       if (typeof value === 'string') cleanProposal[key] = value;
     }
-    return { batch, materials, proposal: cleanProposal };
+    const clean: MaterialCostDraft = {
+      batch,
+      materials,
+      proposal: cleanProposal,
+    };
+    if (Array.isArray(presets)) {
+      clean.presets = [
+        ...new Map(
+          presets.filter(isEntry).map((row) => [row.id, row]),
+        ).values(),
+      ];
+    }
+    if (
+      prepared &&
+      Number.isSafeInteger(prepared.pieces) &&
+      prepared.pieces > 0 &&
+      Number.isFinite(prepared.total) &&
+      prepared.total >= 0
+    ) {
+      clean.prepared = prepared;
+    }
+    return clean;
   } catch {
     return undefined;
   }

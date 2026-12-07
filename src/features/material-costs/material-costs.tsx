@@ -58,6 +58,11 @@ function readNumber(value: string) {
 
 type MaterialValues = Omit<MaterialEntry, 'id'>;
 
+function newMaterialId() {
+  const [high = 0, low = 0] = crypto.getRandomValues(new Uint32Array(2));
+  return high * 0x200000 + (low & 0x1fffff);
+}
+
 function changeUnit(item: MaterialValues, unit: MaterialEntry['unit']) {
   if (unit === item.unit) return item;
   const [from, fromScale] = units[item.unit];
@@ -245,7 +250,9 @@ export function MaterialCosts({ active }: { active: boolean }) {
   const [draft, setDraft] = useState(
     () => readMaterialCostDraft() ?? emptyMaterialCostDraft,
   );
-  const { materials, batch, proposal } = draft;
+  const { materials, batch, proposal, presets = [], prepared } = draft;
+  const [presetId, setPresetId] = useState('');
+  const selectedPreset = presets.find(({ id }) => String(id) === presetId);
   const pending = useRef<
     Array<(current: MaterialCostDraft) => MaterialCostDraft>
   >([]);
@@ -361,9 +368,41 @@ export function MaterialCosts({ active }: { active: boolean }) {
         Math.round((laborAndExtras / shareDenominator) * 100),
       )
     : 0;
-  const marginShare = validQuote ? Math.max(0, 100 - materialsShare - laborShare) : 0;
+  const marginShare = validQuote
+    ? Math.max(0, 100 - materialsShare - laborShare)
+    : 0;
+  const proposalPieces = prepared?.pieces ?? (validPieces ? pieces : undefined);
+  const proposalTotal =
+    prepared?.total ?? (validQuote ? roundedSale : undefined);
   const exportable =
-    validQuote && roundedSale > 0 && Boolean(proposal.project.trim());
+    proposalTotal !== undefined &&
+    proposalTotal > 0 &&
+    Boolean(proposal.project.trim());
+
+  function savePreset(item: MaterialEntry) {
+    const id = newMaterialId();
+    save((current) => {
+      const presets = current.presets ?? [];
+      const existing = presets.find(
+        (preset) => preset.name === item.name && preset.unit === item.unit,
+      );
+      const next = { ...item, id: existing?.id ?? id };
+      return {
+        ...current,
+        presets: [...presets.filter(({ id }) => id !== next.id), next],
+      };
+    });
+  }
+
+  function prepareProposal() {
+    save((current) => ({
+      ...emptyMaterialCostDraft,
+      presets: current.presets,
+      prepared: { pieces, total: roundedSale },
+    }));
+    setView('proposal');
+    requestAnimationFrame(() => proposalHeading.current?.focus());
+  }
   function setProposalField(key: keyof ProposalFields, value: string) {
     save((current) => ({
       ...current,
@@ -397,8 +436,7 @@ export function MaterialCosts({ active }: { active: boolean }) {
         ),
       }));
     } else {
-      const [high = 0, low = 0] = crypto.getRandomValues(new Uint32Array(2));
-      const id = high * 0x200000 + (low & 0x1fffff);
+      const id = newMaterialId();
       save((current) => ({
         ...current,
         materials: [...current.materials, { ...value, id }],
@@ -472,6 +510,56 @@ export function MaterialCosts({ active }: { active: boolean }) {
                 <Plus size={16} aria-hidden="true" /> Adicionar insumo
               </button>
             </div>
+            {presets.length > 0 && (
+              <div className="budget-presets">
+                <label>
+                  Insumos salvos
+                  <select
+                    value={selectedPreset ? presetId : ''}
+                    onChange={(event) => setPresetId(event.target.value)}
+                  >
+                    <option value="">Escolha um insumo</option>
+                    {presets.map(({ id, name, unit }) => (
+                      <option value={id} key={id}>
+                        {name} · {unit}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="tool-secondary"
+                  disabled={!selectedPreset}
+                  onClick={() => {
+                    if (!selectedPreset) return;
+                    const item = { ...selectedPreset, id: newMaterialId() };
+                    save((current) => ({
+                      ...current,
+                      materials: [...current.materials, item],
+                    }));
+                  }}
+                >
+                  Usar no lote
+                </button>
+                <button
+                  type="button"
+                  className="tool-secondary"
+                  disabled={!selectedPreset}
+                  onClick={() => {
+                    const id = selectedPreset?.id;
+                    save((current) => ({
+                      ...current,
+                      presets: current.presets?.filter(
+                        (preset) => preset.id !== id,
+                      ),
+                    }));
+                    setPresetId('');
+                  }}
+                >
+                  Remover preset
+                </button>
+              </div>
+            )}
             {!materials.length && (
               <p className="budget-empty-banner">O lote está sem insumos.</p>
             )}
@@ -527,6 +615,15 @@ export function MaterialCosts({ active }: { active: boolean }) {
                           >
                             {status.priceText}
                           </span>
+                          <button
+                            type="button"
+                            className="budget-edit-btn"
+                            disabled={!item.name.trim()}
+                            aria-label={`Salvar ${name} como preset`}
+                            onClick={() => savePreset(item)}
+                          >
+                            Salvar preset
+                          </button>
                           <button
                             type="button"
                             className="budget-edit-btn"
@@ -757,13 +854,16 @@ export function MaterialCosts({ active }: { active: boolean }) {
             <button
               type="button"
               className="tool-primary"
-              onClick={() => {
-                setView('proposal');
-                requestAnimationFrame(() => proposalHeading.current?.focus());
-              }}
+              aria-describedby="prepare-proposal-hint"
+              onClick={prepareProposal}
             >
               <FileText size={16} aria-hidden="true" /> Preparar proposta
             </button>
+          )}
+          {validQuote && (
+            <p id="prepare-proposal-hint" className="budget-status-hint">
+              Guarda o total na proposta e limpa os custos do lote.
+            </p>
           )}
         </section>
       </div>
@@ -857,8 +957,12 @@ export function MaterialCosts({ active }: { active: boolean }) {
               <tbody>
                 <tr>
                   <td>{proposal.project || 'Descreva seu projeto'}</td>
-                  <td>{validPieces ? pieces : '—'}</td>
-                  <td>{validQuote ? currency.format(roundedSale) : '—'}</td>
+                  <td>{proposalPieces ?? '—'}</td>
+                  <td>
+                    {proposalTotal === undefined
+                      ? '—'
+                      : currency.format(proposalTotal)}
+                  </td>
                 </tr>
               </tbody>
             </table>

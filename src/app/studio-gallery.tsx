@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Play } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Play, Youtube } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import useEmblaCarousel from 'embla-carousel-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -102,43 +102,27 @@ export function StudioGallery() {
         <h2 id="studio-gallery-title">
           Galeria de <em>pintura</em>
         </h2>
-        <div className="studio-gallery-toolbar">
-          <FilterBar
-            as="div"
-            variant="inline"
-            role="group"
-            ariaLabel="Filtrar galeria por técnica"
-            pills={filters.map((item) => ({
-              id: item,
-              label: item,
-              pressed: filter === item,
-              onSelect: () => {
-                setFilter(item);
-                setPlaying(undefined);
-              },
-            }))}
-          />
-          <div className="studio-gallery-controls">
-            <button
-              type="button"
-              aria-label="Vídeo anterior"
-              disabled={!navigation.previous}
-              onClick={() => carousel?.scrollPrev(reduceMotion === true)}
-            >
-              <ArrowLeft aria-hidden="true" size={22} />
-            </button>
-            <button
-              type="button"
-              aria-label="Próximo vídeo"
-              disabled={!navigation.next}
-              onClick={() => carousel?.scrollNext(reduceMotion === true)}
-            >
-              <ArrowRight aria-hidden="true" size={22} />
-            </button>
-          </div>
-        </div>
+        <FilterBar
+          as="div"
+          variant="inline"
+          role="group"
+          ariaLabel="Filtrar galeria por técnica"
+          pills={filters.map((item) => ({
+            id: item,
+            label: item,
+            pressed: filter === item,
+            onSelect: () => {
+              setFilter(item);
+              setPlaying(undefined);
+            },
+          }))}
+        />
       </header>
-      <div className="studio-gallery-viewport" ref={viewport}>
+      <div
+        className="studio-gallery-viewport"
+        ref={viewport}
+        id="studio-gallery-videos"
+      >
         <ul className="studio-gallery-track">
           {visible.map((study, index) => (
             <motion.li
@@ -188,13 +172,39 @@ export function StudioGallery() {
                     href={youtubeWatchUrl(study.video)}
                     aria-label={'Ver no YouTube: ' + study.title}
                   >
-                    Ver no YouTube
+                    <Youtube size={17} aria-hidden="true" /> Ver no YouTube
                   </a>
                 </figcaption>
               </figure>
             </motion.li>
           ))}
         </ul>
+      </div>
+      <div
+        className="studio-gallery-controls"
+        role="group"
+        aria-label="Navegar pelos vídeos"
+      >
+        <button
+          type="button"
+          className="tool-secondary"
+          aria-controls="studio-gallery-videos"
+          aria-label="Vídeo anterior"
+          disabled={!navigation.previous}
+          onClick={() => carousel?.scrollPrev(reduceMotion === true)}
+        >
+          <ArrowLeft aria-hidden="true" size={18} /> Anterior
+        </button>
+        <button
+          type="button"
+          className="tool-secondary"
+          aria-controls="studio-gallery-videos"
+          aria-label="Próximo vídeo"
+          disabled={!navigation.next}
+          onClick={() => carousel?.scrollNext(reduceMotion === true)}
+        >
+          Próximo <ArrowRight aria-hidden="true" size={18} />
+        </button>
       </div>
     </section>
   );
