@@ -89,7 +89,7 @@ export function publicHtml(): Plugin {
           : undefined;
         const preload =
           chunk && chunk.type === 'chunk'
-            ? '<link rel="modulepreload" crossorigin href="/' +
+            ? '<link rel="modulepreload" crossorigin fetchpriority="low" href="/' +
               escapeHtml(chunk.fileName) +
               '">'
             : '';
@@ -98,18 +98,16 @@ export function publicHtml(): Plugin {
             ? [...(chunk.viteMetadata?.importedCss ?? [])]
                 .map(
                   (file) =>
-                    '<link rel="preload" as="style" href="/' +
+                    '<link rel="preload" as="style" crossorigin fetchpriority="low" href="/' +
                     escapeHtml(file) +
                     '">',
                 )
                 .join('')
             : '';
         const imagePreload =
-          path === '/academia'
-            ? '<link rel="preload" as="image" href="/artwork/academia/cursos.webp" fetchpriority="high">'
-            : path === '/'
-              ? `<link rel="preload" as="image" media="(min-width: 661px)" imagesrcset="${escapeHtml(studioHeroMedia.srcSet)}" imagesizes="${escapeHtml(studioHeroMedia.sizes)}" fetchpriority="high">`
-              : '';
+          path === '/'
+            ? `<link rel="preload" as="image" media="(min-width: 661px)" imagesrcset="${escapeHtml(studioHeroMedia.srcSet)}" imagesizes="${escapeHtml(studioHeroMedia.sizes)}" fetchpriority="high">`
+            : '';
         const html = entry
           .replace(
             '</head>',
