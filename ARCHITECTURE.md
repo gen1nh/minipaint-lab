@@ -21,3 +21,7 @@ The budget persists individual edits against the latest draft under the same Web
 The public build generates entry files from the route inventory, Academy courses and content selections. Invalid paths get a distinct 404 page. The UI writes direct paths and accepts older fragment links. Image extraction reads PNG, JPEG and WebP dimensions before decoding and preserves the previous reference if a replacement fails.
 
 O checklist de materiais da Academia guarda as marcações de cada etapa e do kit inicial no navegador. No orçamento, os presets guardam cópias dos insumos para reutilização. Preparar a proposta registra a quantidade de peças e o total no rascunho antes de limpar os custos do lote, preservando o cálculo disponível para exportação.
+
+As tintas do usuário são identificadas por marca, linha e código ou nome e persistidas em uma chave própria do navegador. O catálogo também fornece as fichas da Academia e os candidatos da busca de misturas. As fotos de receitas ficam no IndexedDB e são separadas do backup JSON. A leitura de rótulos carrega OCR sob demanda, processa a imagem localmente e exige confirmação da tinta correspondente. A exportação de proposta gera PDF diretamente no navegador, além da versão imprimível.
+
+A prévia 3D do Cel shading consome as mesmas paletas por região da ilustração. O código do visualizador e o arquivo selecionado só são requisitados quando a respectiva opção é aberta.

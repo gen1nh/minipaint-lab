@@ -1,3 +1,6 @@
+import { PaintStages } from './paint-stages';
+import { PaintCards } from './paint-cards';
+import type { RecipePaint } from '../../domain/color/saved-recipe';
 import {
   MediaCard,
   MediaGrid,
@@ -136,11 +139,13 @@ export function Academy({
   onPrimer,
   onShading,
   onMixer,
+  onRecipe,
 }: {
   onFind: (hex: string) => void;
   onPrimer: () => void;
   onShading: () => void;
   onMixer: () => void;
+  onRecipe: (paints: RecipePaint[]) => void;
 }) {
   const [{ view, courseId, lessonIndex, available }, setRoute] =
     useState(readRoute);
@@ -213,7 +218,8 @@ export function Academy({
   }, []);
   useEffect(() => {
     const syncMeta = () => {
-      const normalized = '/' + readStudioPath().split('?')[0]!.replace(/\/+$/, '');
+      const normalized =
+        '/' + readStudioPath().split('?')[0]!.replace(/\/+$/, '');
       const entry = academyPublicPages[normalized];
       if (entry) applyPageMetadata(entry.title, entry.description);
       else if (normalized === '/academia') {
@@ -413,6 +419,12 @@ export function Academy({
           )}
         </MediaGrid>
       )}
+      {view === 'home' && (
+        <>
+          <PaintCards onRecipe={onRecipe} />
+          <PaintStages />
+        </>
+      )}
       {view === 'courses' && (
         <section className="tool-surface academy-roadmap">
           <div className="academy-roadmap-header">
@@ -453,7 +465,10 @@ export function Academy({
                           className="academy-course-cover"
                           id={cover.id}
                         />
-                        <span className="academy-course-badge" aria-hidden="true">
+                        <span
+                          className="academy-course-badge"
+                          aria-hidden="true"
+                        >
                           {videoCount} vídeos
                         </span>
                       </div>
@@ -473,7 +488,10 @@ export function Academy({
                             : 'aulas vistas'}
                         </span>
                       </span>
-                      <span className="academy-course-progress" aria-hidden="true">
+                      <span
+                        className="academy-course-progress"
+                        aria-hidden="true"
+                      >
                         <span
                           className="academy-course-progress-fill"
                           style={{ width: `${progressPct}%` }}
@@ -629,7 +647,9 @@ export function Academy({
               </div>
               <div className="academy-lesson-actions">
                 <button
-                  className={done.includes(id) ? 'tool-secondary' : 'tool-primary'}
+                  className={
+                    done.includes(id) ? 'tool-secondary' : 'tool-primary'
+                  }
                   aria-pressed={done.includes(id)}
                   onClick={toggle}
                 >
@@ -666,6 +686,20 @@ export function Academy({
                   Prática na bancada
                 </strong>
                 <p>{lesson.drill}</p>
+                <details className="studio-disclosure">
+                  <summary>Separe para praticar</summary>
+                  <ul>
+                    <li>Uma peça de teste ou uma sobra com relevo.</li>
+                    <li>
+                      As tintas da paleta da aula ou cores próximas do seu
+                      estoque.
+                    </li>
+                    <li>
+                      Pincel, água, paleta e papel para testar a carga antes de
+                      pintar.
+                    </li>
+                  </ul>
+                </details>
               </div>
             </div>
             {(lesson.colors || currentTool || lesson.resources) && (
@@ -752,7 +786,10 @@ export function Academy({
                       aria-current={active ? 'step' : undefined}
                       onClick={() => chooseTip(course.id, index)}
                     >
-                      <span className="academy-lesson-status" aria-hidden="true">
+                      <span
+                        className="academy-lesson-status"
+                        aria-hidden="true"
+                      >
                         {finished ? (
                           <Check size={15} aria-hidden="true" />
                         ) : active ? (

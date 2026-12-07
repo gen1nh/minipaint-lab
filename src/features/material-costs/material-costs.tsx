@@ -6,6 +6,7 @@ import {
   Pencil,
   Plus,
   Printer,
+  Download,
   Trash2,
 } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
@@ -88,7 +89,7 @@ function describeMaterialStatus(item: MaterialEntry, cost?: number) {
   if (cost !== undefined) {
     return {
       complete: true,
-      detail: `${quantityFormat.format(used)} ${item.unit} de ${quantityFormat.format(pkg)} ${item.unit} · ${currency.format(price)}/emb.`,
+      detail: `${quantityFormat.format(used)} de ${quantityFormat.format(pkg)} ${item.unit} × ${currency.format(price)}/emb.`,
       priceText: currency.format(cost),
     };
   }
@@ -257,6 +258,8 @@ export function MaterialCosts({ active }: { active: boolean }) {
     Array<(current: MaterialCostDraft) => MaterialCostDraft>
   >([]);
   const writes = useRef(Promise.resolve());
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState(false);
   const [view, setView] = useState<'costs' | 'proposal'>('costs');
   const [editor, setEditor] = useState<{
     initial: MaterialEntry | null;
@@ -354,7 +357,9 @@ export function MaterialCosts({ active }: { active: boolean }) {
     Number.isFinite(sale) &&
     sale > 0;
   const roundedSale = Number(decimalPrice.format(sale));
-  const feeAndMarginAmount = validQuote ? Math.max(0, roundedSale - productionCost) : 0;
+  const feeAndMarginAmount = validQuote
+    ? Math.max(0, roundedSale - productionCost)
+    : 0;
   const activeExtrasCount = [packaging, shipping, overhead, fee, margin].filter(
     (value) => value > 0,
   ).length;
@@ -402,6 +407,28 @@ export function MaterialCosts({ active }: { active: boolean }) {
     }));
     setView('proposal');
     requestAnimationFrame(() => proposalHeading.current?.focus());
+  }
+  async function exportPdf() {
+    if (
+      !exportable ||
+      proposalPieces === undefined ||
+      proposalTotal === undefined
+    )
+      return;
+    setDownloading(true);
+    setDownloadError(false);
+    try {
+      const { downloadQuote } = await import('./download-quote');
+      await downloadQuote(
+        proposal,
+        proposalPieces,
+        currency.format(proposalTotal),
+      );
+    } catch {
+      setDownloadError(true);
+    } finally {
+      setDownloading(false);
+    }
   }
   function setProposalField(key: keyof ProposalFields, value: string) {
     save((current) => ({
@@ -603,6 +630,12 @@ export function MaterialCosts({ active }: { active: boolean }) {
                             }
                           >
                             {status.detail}
+                            {cost !== undefined && validPieces && (
+                              <span>
+                                {' '}
+                                · {currency.format(cost / pieces)}/peça
+                              </span>
+                            )}
                           </small>
                         </div>
                         <div className="budget-row-actions">
@@ -635,7 +668,9 @@ export function MaterialCosts({ active }: { active: boolean }) {
                             }}
                           >
                             <Pencil size={14} aria-hidden="true" />
-                            <span>{status.complete ? 'Editar' : 'Completar'}</span>
+                            <span>
+                              {status.complete ? 'Editar' : 'Completar'}
+                            </span>
                           </button>
                         </div>
                       </div>
@@ -716,7 +751,12 @@ export function MaterialCosts({ active }: { active: boolean }) {
                   [
                     ['packaging', 'Embalagem (R$)', 'R$', 'prefix'],
                     ['shipping', 'Frete (R$)', 'R$', 'prefix'],
-                    ['overhead', 'Energia e outros custos (R$)', 'R$', 'prefix'],
+                    [
+                      'overhead',
+                      'Energia e outros custos (R$)',
+                      'R$',
+                      'prefix',
+                    ],
                     ['fee', 'Taxas sobre a venda (%)', '%', 'suffix'],
                     ['margin', 'Margem sobre a venda (%)', '%', 'suffix'],
                   ] as const
@@ -744,8 +784,8 @@ export function MaterialCosts({ active }: { active: boolean }) {
                 ))}
               </div>
               <p className="budget-status-hint">
-                Taxas e margem são percentuais do preço final. A soma precisa ser
-                menor que 100%.
+                Taxas e margem são percentuais do preço final. A soma precisa
+                ser menor que 100%.
               </p>
             </details>
           </section>
@@ -922,8 +962,19 @@ export function MaterialCosts({ active }: { active: boolean }) {
             >
               <Printer size={16} aria-hidden="true" /> Exportar PDF
             </button>
-            {exportable && (
-              <small>Escolha Salvar como PDF na janela de impressão.</small>
+            <button
+              type="button"
+              className="tool-secondary"
+              disabled={!exportable || downloading}
+              onClick={() => void exportPdf()}
+            >
+              <Download size={16} aria-hidden="true" />{' '}
+              {downloading ? 'Gerando PDF…' : 'Baixar PDF'}
+            </button>
+            {downloadError && (
+              <p role="alert">
+                Não foi possível baixar o PDF. Tente novamente.
+              </p>
             )}
           </div>
         </section>

@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { searchCatalog, type CatalogPaint } from '../domain/color/catalog';
 import { useCatalog } from '../infrastructure/use-catalog';
+import { paintKey, useOwnedPaints } from '../infrastructure/use-owned-paints';
 import { SearchField } from './search-field';
 
 type PaintChoice = {
@@ -28,6 +29,8 @@ export function CatalogPicker({
   onDismiss?: () => void;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
+  const owned = useOwnedPaints();
+  const [ownedOnly, setOwnedOnly] = useState(false);
   const [query, setQuery] = useState('');
   const { paints, status, retry } = useCatalog(open);
   const selectedDetails =
@@ -37,10 +40,12 @@ export function CatalogPicker({
   const panelId = useId();
   const input = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const results = useMemo(
-    () => (query.trim() ? searchCatalog(paints, query) : paints.slice(0, 6)),
-    [paints, query],
-  );
+  const results = useMemo(() => {
+    const pool = ownedOnly
+      ? paints.filter((paint) => owned.has(paintKey(paint)))
+      : paints;
+    return query.trim() ? searchCatalog(pool, query) : pool.slice(0, 6);
+  }, [paints, query, owned, ownedOnly]);
   const options = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
@@ -119,6 +124,16 @@ export function CatalogPicker({
             enterKeyHint="search"
           />
         </label>
+        {open && (
+          <label className="inline-check">
+            <input
+              type="checkbox"
+              checked={ownedOnly}
+              onChange={(event) => setOwnedOnly(event.target.checked)}
+            />
+            Somente minhas tintas
+          </label>
+        )}
         {open && status && <p role="status">{status}</p>}
         {open && retry && (
           <button
@@ -167,7 +182,7 @@ export function CatalogPicker({
             ))}
           </ul>
         )}
-        {!status && query.trim() && !results.length && (
+        {open && !status && (query.trim() || ownedOnly) && !results.length && (
           <p role="status">Nenhuma tinta encontrada.</p>
         )}
       </div>

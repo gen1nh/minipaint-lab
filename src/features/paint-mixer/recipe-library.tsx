@@ -5,7 +5,7 @@ import { StudioHeading } from '../../ui/studio-heading';
 import { FilterBar } from '../../ui/filter-bar';
 import { searchTerms, searchText } from '../../domain/search-text';
 import { paintBrandLabel } from '../../domain/color/saved-recipe';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Archive, ArrowUpRight, Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   isSavedRecipe,
@@ -19,6 +19,8 @@ import {
   recipeStorageKey,
   updateRecipes,
 } from '../../infrastructure/recipe-store';
+
+const BenchPhotos = lazy(() => import('./bench-photos'));
 
 function downloadBackup(content: string, name: string) {
   const url = URL.createObjectURL(
@@ -423,6 +425,11 @@ export function RecipeLibrary({
               onChange={(event) => setNote(event.target.value)}
             />
           </label>
+          {noteRecipe && (
+            <Suspense fallback={<p role="status">Abrindo fotos…</p>}>
+              <BenchPhotos key={noteRecipe.id} recipeId={noteRecipe.id} />
+            </Suspense>
+          )}
           <div className="studio-dialog-actions">
             <button
               type="button"
@@ -476,8 +483,17 @@ export function RecipeLibrary({
         onConfirm={() => {
           const id = pendingDelete?.id;
           setPendingDelete(undefined);
-          if (id)
-            void persist((current) => current.filter((item) => item.id !== id));
+          if (id) {
+            void persist((current) => current.filter((item) => item.id !== id))
+              .then(async (result) => {
+                if (!result) return;
+                const { deleteBenchPhotos } = await import('./bench-photos');
+                await deleteBenchPhotos(id);
+              })
+              .catch(() =>
+                notify('Não foi possível remover as fotos de bancada.', true),
+              );
+          }
         }}
       />
     </div>

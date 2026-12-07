@@ -1,0 +1,178 @@
+import { expect, test } from '@playwright/test';
+
+test('saves owned paints and limits color matches after reload', async ({
+  page,
+}) => {
+  await page.goto('/encontrar-cores');
+  await page
+    .getByRole('button', { name: 'Minhas tintas', exact: true })
+    .click();
+  const search = page.getByRole('searchbox', { name: 'Buscar no catálogo' });
+  await search.fill('Acrilex 505');
+  await page.getByRole('checkbox', { name: /Amarelo Ouro/ }).check();
+  await page.reload();
+  await page
+    .getByRole('button', { name: 'Minhas tintas', exact: true })
+    .click();
+  await expect(
+    page.getByRole('checkbox', { name: /Amarelo Ouro/ }),
+  ).toBeChecked();
+  await page.getByRole('button', { name: 'Buscar tinta', exact: true }).click();
+  await page.getByText('Filtros de busca', { exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Somente minhas tintas' }).check();
+  await page.getByRole('button', { name: 'Buscar tintas próximas' }).click();
+  await expect(
+    page.locator('.color-catalog-results .swatch-action'),
+  ).toHaveCount(1);
+  await expect(page.locator('.color-catalog-results')).toContainText(
+    'Amarelo Ouro',
+  );
+});
+
+test('reads a label locally and waits for paint confirmation', async ({
+  page,
+}) => {
+  await page.goto('/encontrar-cores');
+  await page
+    .getByRole('button', { name: 'Minhas tintas', exact: true })
+    .click();
+  const label = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 800;
+    canvas.height = 150;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = 'white';
+    context.fillRect(0, 0, 800, 150);
+    context.fillStyle = 'black';
+    context.font = '70px sans-serif';
+    context.fillText('Acrilex 505', 30, 105);
+    return canvas.toDataURL().split(',')[1]!;
+  });
+  await page.getByLabel('Ler rótulo de uma foto').setInputFiles({
+    name: 'rotulo.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(label, 'base64'),
+  });
+  const suggested = page.getByRole('checkbox', { name: /Amarelo Ouro/ });
+  await expect(suggested).toBeVisible({ timeout: 15000 });
+  await expect(suggested).not.toBeChecked();
+  await suggested.check();
+});
+
+test('opens an Academy paint card in the mixer and combines search facets', async ({
+  page,
+}) => {
+  await page.goto('/academia');
+  await expect(
+    page.getByRole('heading', { name: 'Uma peça em quatro etapas' }),
+  ).toBeVisible();
+  await page
+    .getByRole('button', { name: 'Abrir sombra de Couro escuro no misturador' })
+    .click();
+  await expect(
+    page.getByRole('heading', { name: 'Mistura de cores' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: /Marrom Escuro.*Trocar tinta/ }),
+  ).toBeVisible();
+  await page.goto('/buscar');
+  await page.getByLabel('Tipo de conteúdo').selectOption('Aula');
+  await page.getByLabel('Técnica').selectOption('Preparo e primer');
+  await page.getByLabel('Nível').selectOption('Iniciante');
+  await expect(
+    page.getByRole('link', { name: /Preparação e primer/ }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Limpar filtros' }).click();
+  await expect(page.getByLabel('Nível')).toHaveValue('');
+});
+
+test('opens the 3D preview on demand and can return to the original illustration', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const downloads: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('.vrm'))
+      downloads.push(new URL(request.url()).pathname);
+  });
+  await page.goto('/cel-shading');
+  await page.getByRole('button', { name: 'Modelo 3D', exact: true }).click();
+  await expect(
+    page.getByRole('img', { name: 'Personagem anime' }),
+  ).toBeVisible();
+  expect(downloads).toHaveLength(0);
+  await page.getByRole('button', { name: 'Carregar modelo 3D' }).click();
+  await expect.poll(() => downloads).toEqual(['/artwork/cel-3d/pixiv.vrm']);
+  await expect(page.getByText('Carregando modelo…')).toBeHidden({
+    timeout: 15000,
+  });
+  await expect(page.getByText('Não foi possível abrir o 3D.')).toBeHidden();
+  await expect(page.locator('.cel-model-viewport canvas')).toBeVisible();
+  await page
+    .getByRole('slider', { name: 'Direção da luz' })
+    .press('ArrowRight');
+  await page.getByRole('button', { name: 'Ilustração', exact: true }).click();
+  await expect(page.locator('.cel-artwork')).toBeVisible();
+});
+
+test('downloads a PDF without the print dialog', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'minipaint:material-costs:v1',
+      JSON.stringify({
+        batch: '1',
+        materials: [],
+        proposal: { project: 'Pintura de três miniaturas' },
+        prepared: { pieces: 3, total: 120.5 },
+      }),
+    );
+  });
+  await page.goto('/orcamento');
+  await page.getByRole('button', { name: 'Proposta ao cliente' }).click();
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Baixar PDF', exact: true }).click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toBe('orcamento-pincel-guia.pdf');
+  const stream = await download.createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+  expect(Buffer.concat(chunks).subarray(0, 5).toString()).toBe('%PDF-');
+});
+
+test('keeps bench photos and context with a saved recipe after reload', async ({
+  page,
+}) => {
+  await page.goto('/misturar-tintas');
+  await page
+    .getByRole('button', { name: 'Salvar mistura', exact: true })
+    .click();
+  await page
+    .getByRole('textbox', { name: 'Nome da receita' })
+    .fill('Teste de bancada');
+  await page
+    .getByRole('button', { name: 'Salvar receita', exact: true })
+    .click();
+  await expect(
+    page.getByText('Receitas atualizadas.', { exact: true }),
+  ).toBeVisible();
+  await page.goto('/meu-atelie');
+  const edit = page.getByRole('button', {
+    name: 'Editar observação de Teste de bancada',
+  });
+  await edit.click();
+  await page.getByLabel('Peça testada').fill('Busto de treino');
+  await page.getByRole('button', { name: 'Salvar dados de bancada' }).click();
+  await expect(page.getByText('Dados de bancada salvos.')).toBeVisible();
+  await page
+    .getByLabel('Foto antes da pintura')
+    .setInputFiles('public/artwork/academia/etapas/primer.webp');
+  await expect(
+    page.getByRole('img', { name: 'Foto antes da pintura' }),
+  ).toBeVisible();
+  await page.reload();
+  await edit.click();
+  await expect(page.getByLabel('Peça testada')).toHaveValue('Busto de treino');
+  await expect(
+    page.getByRole('img', { name: 'Foto antes da pintura' }),
+  ).toBeVisible();
+});

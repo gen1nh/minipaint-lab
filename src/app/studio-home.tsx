@@ -113,11 +113,13 @@ export function StudioHome({
   hasDraft,
   onAcademy,
   onFind,
+  onMixColor,
   onOpen,
 }: {
   hasDraft: boolean;
   onAcademy: () => void;
   onFind: (hex: string) => void;
+  onMixColor: (hex: string) => void;
   onOpen: (tool: LabTool) => void;
 }) {
   const [color, setColor] = useState('#7295da');
@@ -148,7 +150,10 @@ export function StudioHome({
               <motion.em
                 initial={reduceMotion ? false : { y: 12 }}
                 animate={{ y: 0 }}
-                transition={{ duration: reduceMotion ? 0 : 0.36, ease: 'easeOut' }}
+                transition={{
+                  duration: reduceMotion ? 0 : 0.36,
+                  ease: 'easeOut',
+                }}
               >
                 miniaturas.
               </motion.em>
@@ -247,6 +252,7 @@ export function StudioHome({
                   type="button"
                   className="swatch-button"
                   data-cursor-color={pigment.hex}
+                  title={`${pigment.name} · ${pigment.hex}`}
                   aria-label={`Selecionar ${pigment.name}`}
                   aria-pressed={color.toLowerCase() === pigment.hex}
                   style={{ background: pigment.hex }}
@@ -265,6 +271,13 @@ export function StudioHome({
             >
               Buscar tintas
             </motion.button>
+            <button
+              type="button"
+              className="tool-secondary"
+              onClick={() => onMixColor(color)}
+            >
+              Usar no misturador
+            </button>
           </div>
         </form>
       </section>
