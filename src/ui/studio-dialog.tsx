@@ -16,7 +16,7 @@ export function StudioDialog({
   dialogRef: RefObject<HTMLDialogElement | null>;
   title: string;
   children: ReactNode;
-} & Pick<ComponentProps<'dialog'>, 'onCancel' | 'onClose'>) {
+} & Pick<ComponentProps<'dialog'>, 'onCancel' | 'onClose' | 'onKeyDown'>) {
   const id = useId();
   return (
     <dialog

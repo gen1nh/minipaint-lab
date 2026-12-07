@@ -3,6 +3,7 @@ import { Crosshair, ImagePlus, ArrowRight } from 'lucide-react';
 import { ColorField } from '../../ui/color-field';
 import { useRef, useState } from 'react';
 import { dominantColors } from '../../domain/color/image-palette';
+import { imageDimensions } from '../../domain/color/image-dimensions';
 import ReactCrop, { type PercentCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 export function ImageExtractor({ onPick }: { onPick: (hex: string) => void }) {
@@ -37,17 +38,25 @@ export function ImageExtractor({ onPick }: { onPick: (hex: string) => void }) {
   }
   async function load(file: File) {
     const request = ++generation.current;
-    setReady(false);
-    setCropping(false);
-    setRegion(undefined);
     if (failed.current) {
       notify('');
       failed.current = false;
     }
-    setPalette([]);
     try {
       if (file.size > 20 * 1024 * 1024)
         throw new Error('Imagem maior que 20 MB');
+      const dimensions = imageDimensions(await file.arrayBuffer());
+      if (request !== generation.current) return;
+      if (!dimensions || !dimensions.width || !dimensions.height)
+        throw new Error('Formato de imagem inválido');
+      if (dimensions.width * dimensions.height > 24_000_000) {
+        failed.current = true;
+        notify(
+          'A imagem excede 24 megapixels. Reduza suas dimensões e tente novamente.',
+          true,
+        );
+        return;
+      }
       const bitmap = await createImageBitmap(file);
       try {
         const c = canvas.current;
@@ -69,6 +78,8 @@ export function ImageExtractor({ onPick }: { onPick: (hex: string) => void }) {
         const colors = dominantColors(
           ctx.getImageData(0, 0, c.width, c.height).data,
         );
+        setCropping(false);
+        setRegion(undefined);
         setPalette(colors);
         setPicked(colors[0] ?? '#808080');
         setReady(true);
@@ -140,23 +151,91 @@ export function ImageExtractor({ onPick }: { onPick: (hex: string) => void }) {
   return (
     <section className="tool-surface image-workbench">
       <div className="image-stage">
-        <label className="image-upload">
-          <ImagePlus size={ready ? 20 : 44} aria-hidden="true" />
-          <strong>
-            {ready ? 'Trocar imagem' : 'Escolher imagem de referência'}
-          </strong>
-          {!ready && <small>PNG, JPEG ou WebP</small>}
-          <input
-            type="file"
-            aria-label="Imagem de referência"
-            accept="image/png,image/jpeg,image/webp"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) void load(file);
-              event.target.value = '';
-            }}
-          />
-        </label>
+        <div className="image-stage-bar">
+          <label className={ready ? 'image-upload is-loaded' : 'image-upload'}>
+            <span className="image-upload-badge" aria-hidden="true">
+              <ImagePlus size={ready ? 16 : 24} />
+            </span>
+            <strong>
+              {ready ? 'Trocar imagem' : 'Escolher imagem de referência'}
+            </strong>
+            {!ready && (
+              <small>PNG, JPEG ou WebP · até 20 MB e 24 megapixels</small>
+            )}
+            <input
+              type="file"
+              aria-label="Imagem de referência"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void load(file);
+                event.target.value = '';
+              }}
+            />
+          </label>
+          {ready && (
+            <div className="image-crop-actions">
+              {cropping ? (
+                <>
+                  <button
+                    type="button"
+                    className="tool-primary"
+                    disabled={!crop.width || !crop.height}
+                    onClick={() => extractRegion(crop)}
+                  >
+                    Extrair cores do recorte
+                  </button>
+                  <button
+                    type="button"
+                    className="tool-secondary"
+                    onClick={closeCrop}
+                  >
+                    Cancelar recorte
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    ref={cropTrigger}
+                    className="tool-secondary"
+                    onClick={() => {
+                      setCrop(
+                        region ?? {
+                          unit: '%',
+                          x: 10,
+                          y: 10,
+                          width: 80,
+                          height: 80,
+                        },
+                      );
+                      setCropping(true);
+                      requestAnimationFrame(() => {
+                        canvas.current
+                          ?.closest('.ReactCrop')
+                          ?.querySelector<HTMLElement>(
+                            '[aria-label="Área da imagem para recorte"]',
+                          )
+                          ?.focus();
+                      });
+                    }}
+                  >
+                    Recortar referência
+                  </button>
+                  {region && (
+                    <button
+                      type="button"
+                      className="tool-secondary"
+                      onClick={() => extractRegion()}
+                    >
+                      Usar imagem inteira
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </div>
         <div className="image-sampling" hidden={!ready}>
           <ReactCrop
             crop={cropping ? crop : undefined}
@@ -210,66 +289,6 @@ export function ImageExtractor({ onPick }: { onPick: (hex: string) => void }) {
       </div>
       {ready && (
         <div className="tool-settings">
-          <div className="image-crop-actions">
-            {cropping ? (
-              <>
-                <button
-                  type="button"
-                  className="tool-primary"
-                  disabled={!crop.width || !crop.height}
-                  onClick={() => extractRegion(crop)}
-                >
-                  Extrair cores do recorte
-                </button>
-                <button
-                  type="button"
-                  className="tool-secondary"
-                  onClick={closeCrop}
-                >
-                  Cancelar recorte
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  ref={cropTrigger}
-                  className="tool-secondary"
-                  onClick={() => {
-                    setCrop(
-                      region ?? {
-                        unit: '%',
-                        x: 10,
-                        y: 10,
-                        width: 80,
-                        height: 80,
-                      },
-                    );
-                    setCropping(true);
-                    requestAnimationFrame(() => {
-                      canvas.current
-                        ?.closest('.ReactCrop')
-                        ?.querySelector<HTMLElement>(
-                          '[aria-label="Área da imagem para recorte"]',
-                        )
-                        ?.focus();
-                    });
-                  }}
-                >
-                  Recortar referência
-                </button>
-                {region && (
-                  <button
-                    type="button"
-                    className="tool-secondary"
-                    onClick={() => extractRegion()}
-                  >
-                    Usar imagem inteira
-                  </button>
-                )}
-              </>
-            )}
-          </div>
           {region && !cropping && (
             <small role="status">Paleta extraída do recorte.</small>
           )}
@@ -296,6 +315,9 @@ export function ImageExtractor({ onPick }: { onPick: (hex: string) => void }) {
               />
             ))}
           </div>
+          <button className="tool-primary" onClick={() => onPick(picked)}>
+            Buscar esta cor <ArrowRight size={18} aria-hidden="true" />
+          </button>
           <fieldset className="image-coordinates">
             <legend>Ponto na imagem</legend>
             <label>
@@ -329,23 +351,21 @@ export function ImageExtractor({ onPick }: { onPick: (hex: string) => void }) {
                 Ponto transparente. A cor selecionada foi mantida.
               </small>
             )}
+            <button
+              type="button"
+              className="tool-secondary"
+              onClick={() => {
+                const image = canvas.current;
+                if (image)
+                  sample(
+                    Math.floor(image.width / 2),
+                    Math.floor(image.height / 2),
+                  );
+              }}
+            >
+              <Crosshair size={16} aria-hidden="true" /> Selecionar centro
+            </button>
           </fieldset>
-          <button
-            className="tool-secondary"
-            onClick={() => {
-              const image = canvas.current;
-              if (image)
-                sample(
-                  Math.floor(image.width / 2),
-                  Math.floor(image.height / 2),
-                );
-            }}
-          >
-            <Crosshair size={18} aria-hidden="true" /> Selecionar centro
-          </button>
-          <button className="tool-primary" onClick={() => onPick(picked)}>
-            Buscar esta cor <ArrowRight size={18} aria-hidden="true" />
-          </button>
         </div>
       )}
     </section>

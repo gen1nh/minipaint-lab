@@ -1,4 +1,11 @@
 import {
+  navigateStudio,
+  readStudioHistory,
+  readStudioPath,
+  onStudioBack,
+} from '../../infrastructure/studio-navigation';
+import {
+  AlertTriangle,
   ArrowRight,
   ArrowUpRight,
   BookOpen,
@@ -8,6 +15,7 @@ import {
   ChevronRight,
   FileText,
   Layers,
+  Lightbulb,
   Palette,
   Play,
   ShoppingBag,
@@ -16,28 +24,36 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { materialRoadmap } from '../../domain/academy/material-roadmap';
+import {
+  VideoCover,
+  youtubeEmbedUrl,
+  youtubeWatchUrl,
+} from '../../ui/media-card';
 import './material-roadmap.css';
 
-const stations = [
-  { label: 'Preparo', icon: Layers },
-  { label: 'Pincel', icon: Brush },
-  { label: 'Acabamento', icon: Sun },
-  { label: 'Aerógrafo', icon: SprayCan },
-];
+const stationIcons = [Layers, Brush, Sun, SprayCan];
 const panels = [
   { id: 'aprender', title: 'Aprender', icon: BookOpen },
   { id: 'materiais', title: 'Comparar materiais', icon: ShoppingBag },
   { id: 'kit', title: 'Kit inicial', icon: Box },
 ] as const;
 
+const starterChecklist = [
+  '1 pincel redondo n° 1 ou n° 2 com boa ponta',
+  'Branco, preto e 2 tintas acrílicas principais',
+  'Primer fosco (spray ou pincel) se a peça estiver crua',
+  'Copo com água, papel absorvente e pires liso (ou paleta úmida)',
+  'Suporte improvisado (tampa de garrafa + fita dupla face ou massa)',
+] as const;
+
 type Panel = (typeof panels)[number]['id'];
 type Material = (typeof materialRoadmap)[number]['materials'][number];
 
 function readRoadmap(): { index: number; panel: Panel } {
-  const [route, query] = (
+  const [, query] = (
     location.hash || location.pathname + location.search
   ).split('?');
-  const slug = route?.split('/')[2];
+  const slug = readStudioPath().split('?')[0]?.split('/')[2];
   const panel = new URLSearchParams(query).get('painel');
   return {
     index: Math.max(
@@ -72,43 +88,53 @@ export function MaterialRoadmap({
   children: ReactNode;
 }) {
   const [{ index, panel }, setRoute] = useState(readRoadmap);
+  const [checkedSteps, setCheckedSteps] = useState<Record<string, boolean>>({});
+  const [labChoice, setLabChoice] = useState<Record<string, string>>({});
+  const [kitChecks, setKitChecks] = useState<Record<string, boolean>>({});
+  const [playingVideo, setPlayingVideo] = useState<string>();
   const stage = materialRoadmap[index]!;
   const next = materialRoadmap[index + 1];
-  const StageIcon = stations[index]!.icon;
+  const StageIcon = stationIcons[index]!;
   const stageHeading = useRef<HTMLHeadingElement>(null);
+
+  const selectedLabOption =
+    stage.lab.options.find(
+      (option) => option.id === labChoice[stage.id],
+    ) ?? stage.lab.options[0]!;
+  const completedCount = stage.guides.filter(
+    (guide) => checkedSteps[`${stage.id}:${guide.title}`],
+  ).length;
 
   useEffect(() => {
     const restore = () => setRoute(readRoadmap());
-    window.addEventListener('popstate', restore);
-    return () => window.removeEventListener('popstate', restore);
+    return onStudioBack(restore);
   }, []);
 
   function select(number: number, nextPanel: Panel) {
     setRoute({ index: number, panel: nextPanel });
+    setPlayingVideo(undefined);
     const suffix = nextPanel === 'aprender' ? '' : '?painel=' + nextPanel;
-    history.replaceState(
-      history.state,
-      '',
-      '/#academia/materiais/' + materialRoadmap[number]!.id + suffix,
+    navigateStudio(
+      '/academia/materiais/' + materialRoadmap[number]!.id + suffix,
+      readStudioHistory(),
+      true,
     );
+  }
+
+  function toggleGuide(key: string) {
+    setCheckedSteps((current) => ({ ...current, [key]: !current[key] }));
   }
 
   return (
     <div className="academy-material-roadmap">
       <ol className="academy-material-stages" aria-label="Etapas do roadmap">
         {materialRoadmap.map((item, number) => {
-          const station = stations[number]!;
-          const Icon = station.icon;
+          const Icon = stationIcons[number]!;
           return (
             <li key={item.id}>
               <button
                 type="button"
                 aria-pressed={number === index}
-                aria-label={
-                  item.optional
-                    ? 'Opcional ' + item.title
-                    : `Etapa ${number + 1}: ${item.title}`
-                }
                 onClick={() =>
                   select(number, panel === 'kit' ? 'aprender' : panel)
                 }
@@ -120,7 +146,7 @@ export function MaterialRoadmap({
                   <small>
                     {item.optional ? 'Opcional' : 'Etapa ' + (number + 1)}
                   </small>
-                  <strong>{station.label}</strong>
+                  <strong>{item.title}</strong>
                 </span>
                 <ChevronRight
                   className="academy-station-arrow"
@@ -153,10 +179,7 @@ export function MaterialRoadmap({
         </div>
 
         {panel !== 'kit' && (
-          <header
-            className="academy-material-stage-header"
-            data-stage={stage.id}
-          >
+          <header className="academy-material-stage-header">
             <div>
               <p>
                 {stage.optional
@@ -166,50 +189,172 @@ export function MaterialRoadmap({
               <h3 aria-live="polite" tabIndex={-1} ref={stageHeading}>
                 {stage.title}
               </h3>
+              <span className="academy-stage-summary">{stage.summary}</span>
             </div>
             <span className="academy-stage-emblem">
-              <StageIcon size={36} strokeWidth={1.5} aria-hidden="true" />
+              <StageIcon size={32} strokeWidth={1.5} aria-hidden="true" />
             </span>
           </header>
         )}
+
         {panel === 'aprender' && (
           <section
             className="academy-material-lesson"
             aria-label="Aprendizado da etapa"
           >
-            <div>
-              <h4>O que aprender</h4>
-              <ul className="academy-material-skills">
-                {stage.skills.map((skill) => (
-                  <li key={skill}>
-                    <CheckCircle2 size={17} aria-hidden="true" />
-                    {skill}
+            <div className="academy-learn-spotlight">
+              <div className="academy-stage-video">
+                <div className="academy-video">
+                  {playingVideo === stage.video.id ? (
+                    <iframe
+                      title={stage.video.title}
+                      src={youtubeEmbedUrl(stage.video.id)}
+                      allow="autoplay; encrypted-media; picture-in-picture"
+                      allowFullScreen
+                      referrerPolicy="strict-origin-when-cross-origin"
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setPlayingVideo(stage.video.id)}
+                    >
+                      <VideoCover id={stage.video.id} />
+                      <span className="academy-play-icon">
+                        <Play size={22} aria-hidden="true" />
+                      </span>
+                      <strong>Assistir demonstração prática</strong>
+                    </button>
+                  )}
+                </div>
+                <div className="academy-stage-video-meta">
+                  <strong>{stage.video.title}</strong>
+                  <small>
+                    {stage.video.creator} · {stage.video.language}
+                  </small>
+                  <a
+                    className="academy-video-link"
+                    href={youtubeWatchUrl(stage.video.id)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Abrir vídeo original no YouTube{' '}
+                    <ArrowUpRight size={14} aria-hidden="true" />
+                  </a>
+                </div>
+              </div>
+
+              <div className="academy-stage-lab">
+                <div className="academy-stage-lab-head">
+                  <Lightbulb size={18} aria-hidden="true" />
+                  <div>
+                    <h4>{stage.lab.title}</h4>
+                    <small>{stage.lab.subtitle}</small>
+                  </div>
+                </div>
+                <div
+                  className="academy-lab-options"
+                  role="group"
+                  aria-label={stage.lab.title}
+                >
+                  {stage.lab.options.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      className="tool-secondary"
+                      aria-pressed={selectedLabOption.id === option.id}
+                      onClick={() =>
+                        setLabChoice((current) => ({
+                          ...current,
+                          [stage.id]: option.id,
+                        }))
+                      }
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="academy-lab-answer" aria-live="polite">
+                  <strong>{selectedLabOption.summary}</strong>
+                  <p>{selectedLabOption.recommendation}</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="academy-learn-head">
+              <h4>O que praticar na bancada</h4>
+              <span className="academy-stage-progress">
+                {completedCount}/{stage.guides.length} dominados
+              </span>
+            </div>
+
+            <ul className="academy-didactic-list">
+              {stage.guides.map((guide) => {
+                const key = `${stage.id}:${guide.title}`;
+                const done = Boolean(checkedSteps[key]);
+                return (
+                  <li
+                    key={guide.title}
+                    className={
+                      done
+                        ? 'academy-didactic-card is-done'
+                        : 'academy-didactic-card'
+                    }
+                  >
+                    <label className="academy-didactic-check">
+                      <input
+                        type="checkbox"
+                        checked={done}
+                        onChange={() => toggleGuide(key)}
+                      />
+                      <strong>{guide.title}</strong>
+                    </label>
+                    <p className="academy-didactic-how">{guide.how}</p>
+                    <p className="academy-didactic-mistake">
+                      <AlertTriangle size={14} aria-hidden="true" />
+                      <span>
+                        <strong>Evite:</strong> {guide.mistake}
+                      </span>
+                    </p>
                   </li>
-                ))}
-              </ul>
-            </div>
+                );
+              })}
+            </ul>
+
             <div className="academy-material-checkpoint">
-              <h4>Quando avançar</h4>
-              <p>{stage.checkpoint}</p>
+              <CheckCircle2 size={18} aria-hidden="true" />
+              <div>
+                <h4>Quando avançar</h4>
+                <p>{stage.checkpoint}</p>
+              </div>
             </div>
-            <a
-              className="academy-video-link"
-              id="academy-roadmap-lesson"
-              href={'#academia/' + stage.lesson.path}
-              onClick={(event) => {
-                if (
-                  event.ctrlKey ||
-                  event.metaKey ||
-                  event.shiftKey ||
-                  event.altKey
-                )
-                  return;
-                event.preventDefault();
-                onLesson(stage.lesson.path);
-              }}
-            >
-              <Play size={16} aria-hidden="true" /> {stage.lesson.title}
-            </a>
+
+            <div className="academy-learn-footer">
+              <a
+                className="academy-video-link"
+                id="academy-roadmap-lesson"
+                href={'/academia/' + stage.lesson.path}
+                onClick={(event) => {
+                  if (
+                    event.ctrlKey ||
+                    event.metaKey ||
+                    event.shiftKey ||
+                    event.altKey
+                  )
+                    return;
+                  event.preventDefault();
+                  onLesson(stage.lesson.path);
+                }}
+              >
+                <Play size={16} aria-hidden="true" /> {stage.lesson.title}
+              </a>
+              <button
+                type="button"
+                className="tool-secondary"
+                onClick={() => select(index, 'materiais')}
+              >
+                Ver materiais desta etapa
+              </button>
+            </div>
           </section>
         )}
 
@@ -218,7 +363,12 @@ export function MaterialRoadmap({
             className="academy-material-buy-panel"
             aria-labelledby="material-buy-title"
           >
-            <h4 id="material-buy-title">Lista de materiais</h4>
+            <div className="academy-learn-head">
+              <h4 id="material-buy-title">Lista de materiais</h4>
+              <small className="muted">
+                Comece pelo econômico; faça upgrade quando sentir necessidade.
+              </small>
+            </div>
             <ul className="academy-material-list">
               {stage.materials.map((item) => (
                 <li key={item.name}>
@@ -249,7 +399,12 @@ export function MaterialRoadmap({
             className="academy-material-kit"
             aria-labelledby="essential-title"
           >
-            <h3 id="essential-title">Essenciais para a primeira peça</h3>
+            <div className="academy-learn-head">
+              <h3 id="essential-title">Essenciais para a primeira peça</h3>
+              <small className="muted">
+                O mínimo real para começar hoje sem gastar com extras.
+              </small>
+            </div>
             <ul className="academy-kit-visuals">
               <li>
                 <Box size={22} aria-hidden="true" />
@@ -280,6 +435,33 @@ export function MaterialRoadmap({
                 </small>
               </li>
             </ul>
+            <div className="academy-kit-checklist">
+              <h4>Conferência rápida da bancada</h4>
+              <ul>
+                {starterChecklist.map((entry) => (
+                  <li key={entry}>
+                    <label className="inline-check">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(kitChecks[entry])}
+                        onChange={() =>
+                          setKitChecks((current) => ({
+                            ...current,
+                            [entry]: !current[entry],
+                          }))
+                        }
+                      />
+                      <span>{entry}</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+              <p className="academy-kit-skip">
+                <strong>Pode deixar para depois:</strong> aerógrafo, dezenas de
+                cores prontas, pincel Kolinsky e estufa — nada disso impede sua
+                primeira pintura.
+              </p>
+            </div>
             {children}
           </section>
         )}

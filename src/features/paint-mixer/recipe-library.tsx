@@ -2,7 +2,8 @@ import { primers } from '../../domain/color/primer';
 import { ConfirmDialog, StudioDialog } from '../../ui/studio-dialog';
 import { useStudioNotice } from '../../ui/studio-notice';
 import { StudioHeading } from '../../ui/studio-heading';
-import { searchText } from '../../domain/search-text';
+import { FilterBar } from '../../ui/filter-bar';
+import { searchTerms, searchText } from '../../domain/search-text';
 import { paintBrandLabel } from '../../domain/color/saved-recipe';
 import { useEffect, useRef, useState } from 'react';
 import { Archive, ArrowUpRight, Pencil, Plus, Trash2 } from 'lucide-react';
@@ -13,21 +14,28 @@ import {
 } from '../../domain/color/saved-recipe';
 import {
   readRecipes,
+  readRawRecipes,
+  recoverRecipes,
   recipeStorageKey,
   updateRecipes,
 } from '../../infrastructure/recipe-store';
 
-function exportBackup(recipes: SavedRecipe[]) {
+function downloadBackup(content: string, name: string) {
   const url = URL.createObjectURL(
-    new Blob([JSON.stringify({ version: 1, recipes }, null, 2)], {
-      type: 'application/json',
-    }),
+    new Blob([content], { type: 'application/json' }),
   );
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'minipaint-receitas.json';
+  link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportBackup(recipes: SavedRecipe[]) {
+  downloadBackup(
+    JSON.stringify({ version: 1, recipes }, null, 2),
+    'minipaint-receitas.json',
+  );
 }
 
 const applicationLabels = {
@@ -87,15 +95,18 @@ export function RecipeLibrary({
   });
   const [saved, setSaved] = useState(initial.recipes);
   const [storageError, setStorageError] = useState(initial.storageError);
+  const [recovering, setRecovering] = useState(false);
+  const [confirmRecovery, setConfirmRecovery] = useState(false);
   const [compare, setCompare] = useState<string[]>([]);
   const [query, setQuery] = useState('');
+  const searchField = useRef<HTMLInputElement>(null);
   const notify = useStudioNotice();
   const [pendingDelete, setPendingDelete] = useState<SavedRecipe>();
   const noteDialog = useRef<HTMLDialogElement>(null);
   const [noteRecipe, setNoteRecipe] = useState<SavedRecipe>();
   const [note, setNote] = useState('');
   const [savingNote, setSavingNote] = useState(false);
-  const terms = searchText(query).split(/\s+/).filter(Boolean);
+  const terms = searchTerms(query);
   const visibleRecipes = saved.filter((recipe) => {
     const text = searchText(
       [
@@ -135,7 +146,10 @@ export function RecipeLibrary({
     return () => window.removeEventListener('storage', sync);
   }, [notify]);
 
-  async function persist(update: (current: SavedRecipe[]) => SavedRecipe[]) {
+  async function persist(
+    update: (current: SavedRecipe[]) => SavedRecipe[],
+    message: () => string = () => 'Receitas atualizadas.',
+  ) {
     try {
       const next = await updateRecipes(update);
       setSaved(next);
@@ -143,7 +157,7 @@ export function RecipeLibrary({
       setCompare((ids) =>
         ids.filter((id) => next.some((recipe) => recipe.id === id)),
       );
-      notify('Receitas atualizadas.');
+      notify(message());
       return true;
     } catch {
       notify('Não foi possível gravar no navegador.', true);
@@ -161,8 +175,21 @@ export function RecipeLibrary({
         !data.recipes.every(isSavedRecipe)
       )
         throw new Error();
-      await persist((current) =>
-        mergeRecipeBackup(current, data.recipes, () => crypto.randomUUID()),
+      let added = 0;
+      await persist(
+        (current) => {
+          const next = mergeRecipeBackup(current, data.recipes, () =>
+            crypto.randomUUID(),
+          );
+          added = next.length - current.length;
+          return next;
+        },
+        () =>
+          'Receitas adicionadas: ' +
+          added +
+          '. Duplicadas ignoradas: ' +
+          (data.recipes.length - added) +
+          '.',
       );
     } catch {
       notify('Backup inválido ou indisponível.', true);
@@ -170,7 +197,7 @@ export function RecipeLibrary({
   }
 
   return (
-    <div className="tool-page">
+    <div className="tool-page atelier-page">
       <StudioHeading
         title="Meu ateliê"
         description="Reabra e compare as misturas que você salvou."
@@ -189,20 +216,62 @@ export function RecipeLibrary({
           </button>
         </section>
       )}
-      {storageError && <p role="alert">Receitas locais indisponíveis.</p>}
+      {storageError && (
+        <section className="tool-surface">
+          <p role="alert">
+            Receitas locais indisponíveis. Você pode baixar os dados originais e
+            recuperar os registros válidos.
+          </p>
+          <button
+            type="button"
+            className="tool-secondary"
+            onClick={() => {
+              try {
+                const raw = readRawRecipes();
+                if (raw === null)
+                  notify('Nenhum dado original disponível.', true);
+                else downloadBackup(raw, 'minipaint-dados-originais.json');
+              } catch {
+                notify('Não foi possível ler os dados originais.', true);
+              }
+            }}
+          >
+            Baixar dados originais
+          </button>
+          <button
+            type="button"
+            className="tool-secondary"
+            disabled={recovering}
+            onClick={() => setConfirmRecovery(true)}
+          >
+            Recuperar receitas válidas
+          </button>
+        </section>
+      )}
       {!!saved.length && (
-        <label className="atelier-search">
-          Buscar receitas
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Nome da receita, tinta ou observação"
-          />
-        </label>
+        <FilterBar
+          variant="panel"
+          ariaLabel="Filtrar receitas salvas"
+          search={{
+            inputRef: searchField,
+            id: 'atelier-recipe-search',
+            label: 'Buscar receitas',
+            value: query,
+            onChange: setQuery,
+            onClear: () => setQuery(''),
+            clearLabel: 'Limpar busca de receitas',
+            placeholder: 'Nome da receita, tinta ou observação',
+          }}
+        />
       )}
       {!!saved.length && !visibleRecipes.length && (
         <p role="status">Nenhuma receita encontrada.</p>
+      )}
+      {!!saved.length && (
+        <p className="muted" role="status">
+          {compare.length} de 2 receitas selecionadas para comparar.{' '}
+          {compare.length === 2 && 'Desmarque uma para escolher outra.'}
+        </p>
       )}
       {!!visibleRecipes.length && (
         <ul className="swatch-grid saved-swatches" aria-label="Receitas salvas">
@@ -227,10 +296,13 @@ export function RecipeLibrary({
                   <input
                     type="checkbox"
                     checked={compare.includes(recipe.id)}
+                    disabled={
+                      compare.length >= 2 && !compare.includes(recipe.id)
+                    }
                     onChange={(event) =>
                       setCompare((old) =>
                         event.target.checked
-                          ? [...old.slice(-1), recipe.id]
+                          ? [...old, recipe.id]
                           : old.filter((id) => id !== recipe.id),
                       )
                     }
@@ -370,6 +442,31 @@ export function RecipeLibrary({
           </div>
         </form>
       </StudioDialog>
+      <ConfirmDialog
+        open={confirmRecovery}
+        title="Recuperar receitas válidas?"
+        description="Uma cópia dos dados originais será guardada neste navegador. A lista voltará a mostrar os registros que puderem ser lidos."
+        confirmLabel="Recuperar receitas"
+        onCancel={() => setConfirmRecovery(false)}
+        onConfirm={async () => {
+          setConfirmRecovery(false);
+          setRecovering(true);
+          try {
+            const recipes = await recoverRecipes();
+            setSaved(recipes);
+            setCompare([]);
+            setStorageError(false);
+            notify(String(recipes.length) + ' receita(s) recuperada(s).');
+          } catch {
+            notify(
+              'Não foi possível recuperar as receitas neste navegador.',
+              true,
+            );
+          } finally {
+            setRecovering(false);
+          }
+        }}
+      />
       <ConfirmDialog
         open={!!pendingDelete}
         title="Excluir receita?"

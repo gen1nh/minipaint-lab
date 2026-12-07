@@ -1,21 +1,38 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, Pipette } from 'lucide-react';
 import { useCatalog } from '../../infrastructure/use-catalog';
 import { correctMix } from '../../domain/color/correct';
 import { ColorField } from '../../ui/color-field';
+import { FilterBar } from '../../ui/filter-bar';
 
-export function Corrector() {
+export function Corrector({
+  request,
+}: {
+  request?: { hex: string; drops?: number };
+}) {
   const [current, setCurrent] = useState('#b83232');
   const [target, setTarget] = useState('#d46b26');
   const [drops, setDrops] = useState('5');
   const [brand, setBrand] = useState('');
+  const filterSummary = useRef<HTMLElement>(null);
   const { paints, status, brands, retry } = useCatalog();
   const [results, setResults] = useState<ReturnType<typeof correctMix> | null>(
     null,
   );
+  useLayoutEffect(() => {
+    if (request?.drops === undefined) return;
+    setCurrent(request.hex);
+    setDrops(String(request.drops));
+    setResults(null);
+  }, [request]);
+  function updateBrand(next: string) {
+    setBrand(next);
+    setResults(null);
+  }
   const amount = Number(drops);
+  const maximum = Math.max(10000, request?.drops ?? 0);
   const validAmount =
-    Number.isInteger(amount) && amount >= 1 && amount <= 10000;
+    Number.isInteger(amount) && amount >= 1 && amount <= maximum;
 
   return (
     <>
@@ -29,7 +46,9 @@ export function Corrector() {
               setResults(null);
             }}
           />
-          <ArrowRight size={24} aria-hidden="true" />
+          <span className="arrow-badge" aria-hidden="true">
+            <ArrowRight size={18} />
+          </span>
           <ColorField
             label="Cor desejada"
             hex={target}
@@ -45,7 +64,7 @@ export function Corrector() {
             <input
               type="number"
               min="1"
-              max="10000"
+              max={maximum}
               value={drops}
               onChange={(event) => {
                 setDrops(event.target.value);
@@ -75,43 +94,66 @@ export function Corrector() {
               Tentar novamente
             </button>
           )}
-          <details className="studio-disclosure">
-            <summary>Filtrar por fabricante</summary>
-            <label>
-              Fabricante
-              <select
-                value={brand}
-                onChange={(event) => {
-                  setBrand(event.target.value);
-                  setResults(null);
-                }}
-              >
-                <option value="">Todas as marcas</option>
-                {brands.map((item) => (
-                  <option key={item}>{item}</option>
-                ))}
-              </select>
-            </label>
+          <details className="studio-disclosure color-filters-disclosure">
+            <summary ref={filterSummary}>
+              Filtrar por fabricante {brand && <small>· {brand}</small>}
+            </summary>
+            <FilterBar
+              as="div"
+              variant="inline"
+              selects={[
+                {
+                  label: 'Fabricante',
+                  value: brand,
+                  emptyLabel: 'Todas as marcas',
+                  options: brands,
+                  onChange: updateBrand,
+                },
+              ]}
+              onReset={
+                brand
+                  ? () => {
+                      updateBrand('');
+                      filterSummary.current?.focus();
+                    }
+                  : undefined
+              }
+              resetLabel="Limpar filtro"
+            />
           </details>
         </div>
       </section>
       {results && (
-        <section className="tool-results">
+        <section className="tool-surface tool-results">
           <h2>Ajustes sugeridos</h2>
           {results.length === 0 && (
             <p role="status">Nenhuma melhora encontrada na busca limitada.</p>
           )}
-          <ul className="swatch-grid">
+          <ul className="correction-grid">
             {results.map(({ hex, added, paint }, index) => (
-              <li key={index} className="swatch-action">
-                <span
-                  className="swatch-block"
-                  style={{ background: hex }}
-                  aria-hidden="true"
-                />
-                <strong>+{added} gotas</strong>
-                <small>
-                  {paint.brand} {paint.name} {paint.code} · {hex}
+              <li key={index} className="correction-card">
+                <div className="correction-card-head">
+                  <strong>
+                    Adicione {added} {added === 1 ? 'gota' : 'gotas'}
+                  </strong>
+                  <span>+{added}</span>
+                </div>
+                <div className="correction-comparison">
+                  {[
+                    ['Atual', current],
+                    ['Meta', target],
+                    ['Prévia', hex],
+                  ].map(([label, color]) => (
+                    <span key={label}>
+                      <span style={{ background: color }} aria-hidden="true" />
+                      {label} <small>{color}</small>
+                    </span>
+                  ))}
+                </div>
+                <small className="correction-paint-meta">
+                  {[paint.brand, paint.name, paint.code]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </small>
               </li>
             ))}
