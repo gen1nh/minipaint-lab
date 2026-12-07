@@ -54,7 +54,7 @@ test('reads a label locally and waits for paint confirmation', async ({
     buffer: Buffer.from(label, 'base64'),
   });
   const suggested = page.getByRole('checkbox', { name: /Amarelo Ouro/ });
-  await expect(suggested).toBeVisible({ timeout: 15000 });
+  await expect(suggested).toBeVisible({ timeout: 25000 });
   await expect(suggested).not.toBeChecked();
   await suggested.check();
 });
@@ -67,7 +67,7 @@ test('opens an Academy paint card in the mixer and combines search facets', asyn
     page.getByRole('heading', { name: 'Uma peça em quatro etapas' }),
   ).toBeVisible();
   await page
-    .getByRole('button', { name: 'Abrir sombra de Couro escuro no misturador' })
+    .getByRole('button', { name: /Abrir sombra de Couro escuro no misturador/ })
     .click();
   await expect(
     page.getByRole('heading', { name: 'Mistura de cores' }),
@@ -104,7 +104,7 @@ test('opens the 3D preview on demand and can return to the original illustration
   await page.getByRole('button', { name: 'Carregar modelo 3D' }).click();
   await expect.poll(() => downloads).toEqual(['/artwork/cel-3d/pixiv.vrm']);
   await expect(page.getByText('Carregando modelo…')).toBeHidden({
-    timeout: 15000,
+    timeout: 25000,
   });
   await expect(page.getByText('Não foi possível abrir o 3D.')).toBeHidden();
   await expect(page.locator('.cel-model-viewport canvas')).toBeVisible();

@@ -42,4 +42,15 @@ function catalogAsset(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), catalogAsset(), publicHtml()],
+  optimizeDeps: {
+    include: [
+      'dexie',
+      'pdf-lib',
+      'tesseract.js',
+      'three',
+      'three/addons/controls/OrbitControls.js',
+      'three/addons/loaders/GLTFLoader.js',
+      '@pixiv/three-vrm',
+    ],
+  },
 });

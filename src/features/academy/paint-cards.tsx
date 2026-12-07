@@ -100,12 +100,15 @@ export function PaintCards({
                 });
                 if (ingredients.length !== formula.length) return null;
                 const hex = mixPigments(ingredients);
+                const amounts = ingredients
+                  .map(({ name, drops }) => `${drops} × ${name}`)
+                  .join(' · ');
                 return (
                   <li key={role}>
                     <button
                       type="button"
                       onClick={() => onRecipe(ingredients)}
-                      aria-label={`Abrir ${role?.toLowerCase()} de ${card.name} no misturador`}
+                      aria-label={`${role} ${amounts} · Abrir ${role?.toLowerCase()} de ${card.name} no misturador`}
                     >
                       <span
                         className="catalog-swatch"
@@ -114,11 +117,7 @@ export function PaintCards({
                       />
                       <span>
                         <strong>{role}</strong>
-                        <small>
-                          {ingredients
-                            .map(({ name, drops }) => `${drops} × ${name}`)
-                            .join(' · ')}
-                        </small>
+                        <small>{amounts}</small>
                       </span>
                     </button>
                   </li>
