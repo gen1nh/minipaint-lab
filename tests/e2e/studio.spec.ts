@@ -8,7 +8,7 @@ test('adds a paint from the catalog and changes its quantity', async ({
   await expect(
     page.getByRole('heading', { name: 'Mistura de cores' }),
   ).toBeVisible();
-  await expect(page.locator('output')).toContainText('Resultado: #');
+  await expect(page.locator('output')).toContainText(/Resultado estimado\s*#/);
   await page.getByRole('button', { name: 'Adicionar tinta' }).click();
   const third = page.getByRole('group', { name: 'Tinta 3', exact: true });
   await third
@@ -93,15 +93,20 @@ test('saved recipe survives reload and deletion requires confirmation', async ({
   await expect(page.getByText(/Receita de teste ·/)).toBeVisible();
 });
 
-test('Painting tips precede the lab and the lab groups tools and saved recipes', async ({
+test('the main navigation opens the lab and the lab groups tools and saved recipes', async ({
   page,
 }) => {
   await page.goto('/');
   const nav = page.getByRole('navigation', { name: 'Principal' });
+  await expect(
+    page.getByRole('banner').getByRole('navigation', { name: 'Principal' }),
+  ).toBeVisible();
   await expect(nav.getByRole('link')).toHaveText([
-    'Início',
-    'Academia',
-    'Laboratório de cores',
+    /^\s*Início\s*$/,
+    /^\s*Academia\s*$/,
+    /^\s*Laboratório de cores\s*$/,
+    /^\s*Orçamento\s*$/,
+    /^\s*Buscar\s*$/,
   ]);
   await nav.getByRole('link', { name: 'Laboratório de cores' }).click();
   await expect(
@@ -122,23 +127,206 @@ test('Painting tips precede the lab and the lab groups tools and saved recipes',
   await expect(
     page.getByText('Nenhuma receita salva.', { exact: true }),
   ).toBeVisible();
-  await main.getByRole('button', { name: 'Laboratório de cores' }).click();
+  await main.getByRole('button', { name: 'Voltar ao laboratório' }).click();
   await expect(
     page.getByRole('heading', { name: 'Laboratório de cores' }),
   ).toBeFocused();
 });
 
-test('the selected theme survives a reload', async ({ page }) => {
+test('budget searches and confirms a material in place before creating a PDF', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/orcamento');
+  const add = page.getByRole('button', {
+    name: 'Adicionar insumo',
+    exact: true,
+  });
+  await expect(page.getByText('O lote está sem insumos.')).toBeVisible();
+  await add.click();
+  const dialog = page.getByRole('dialog', { name: 'Adicionar insumo' });
+  const search = dialog.getByRole('searchbox', {
+    name: 'Buscar material no catálogo',
+  });
+  await expect(search).toBeFocused();
+  await expect(
+    dialog.getByRole('list', { name: 'Materiais encontrados' }),
+  ).toHaveCount(0);
+  const before = await page.evaluate(() => window.scrollY);
+  await search.fill('resina anycubic');
+  await dialog
+    .getByRole('button', { name: /Selecionar Resina Anycubic/ })
+    .click();
+  const price = dialog.getByLabel('Preço da embalagem (R$)', { exact: true });
+  await expect(price).toBeFocused();
+  await expect(dialog.getByLabel(/Quantidade na embalagem/)).toHaveValue(
+    '1000',
+  );
+  await expect(dialog).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(before);
+  await price.fill('1.200,00');
+  await dialog.getByLabel(/Quantidade gasta/).fill('25');
+  await dialog.getByRole('button', { name: 'Incluir no lote' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(add).toBeFocused();
+  await expect(
+    page.getByRole('group', { name: /Resina Anycubic/ }),
+  ).toBeVisible();
+  await page.getByLabel('Peças aproveitáveis').fill('3');
+  await expect(page.locator('#quote-material-totals dd')).toHaveText([
+    /30,00/,
+    /10,00/,
+  ]);
+  await page.getByLabel('Peças aproveitáveis').fill('0');
+  await expect(page.locator('#quote-material-totals dd')).toHaveText([
+    '—',
+    '—',
+  ]);
+  await page.getByLabel('Peças aproveitáveis').fill('3');
+
+  await add.click();
+  await search.fill('citadel');
+  await dialog
+    .getByRole('button', { name: /Selecionar .*Citadel/ })
+    .first()
+    .click();
+  await expect(dialog.getByLabel('Unidade')).toHaveValue('mL');
+  await dialog.getByRole('button', { name: 'Voltar à busca' }).click();
+  await expect(search).toHaveValue('citadel');
+  await search.fill('Suporte da oficina');
+  await expect(dialog.getByText(/Nenhum material encontrado/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Preencher manualmente' }).click();
+  await expect(dialog.getByLabel('Material', { exact: true })).toHaveValue(
+    'Suporte da oficina',
+  );
+  await dialog.press('Escape');
+  await expect(add).toBeFocused();
+  await expect(
+    page.getByRole('group', { name: 'Suporte da oficina' }),
+  ).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.locator('#quote-material-totals dd')).toHaveText([
+    /30,00/,
+    /10,00/,
+  ]);
+  await page.getByRole('button', { name: 'Preparar proposta' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Dados para o cliente' }),
+  ).toBeFocused();
+  const exportButton = page.getByRole('button', { name: 'Exportar PDF' });
+  await expect(exportButton).toBeDisabled();
+  await page
+    .getByLabel('Projeto ou serviço')
+    .fill('Pintura de três miniaturas');
+  const preview = page.getByRole('article', { name: 'Prévia do orçamento' });
+  await expect(
+    preview.getByRole('cell', { name: 'Pintura de três miniaturas' }),
+  ).toBeVisible();
+  await expect(preview.getByRole('cell', { name: /30,00/ })).toBeVisible();
+  const printed = page.waitForEvent('console', {
+    predicate: (message) => message.text() === 'budget-print-requested',
+  });
+  await page.evaluate(() => {
+    window.print = () => console.info('budget-print-requested');
+  });
+  await exportButton.click();
+  await printed;
+  await page.emulateMedia({ media: 'print' });
+  await expect(preview).toBeVisible();
+  await expect(exportButton).toBeHidden();
+});
+
+test('budget keeps concurrent edits and uses consistent units and cent rounding', async ({
+  page,
+  context,
+}) => {
+  const other = await context.newPage();
+  await page.goto('/orcamento');
+  await page
+    .getByRole('button', { name: 'Adicionar insumo', exact: true })
+    .click();
+  await page.getByRole('searchbox').fill('resina anycubic');
+  await page
+    .getByRole('button', { name: /Selecionar Resina Anycubic/ })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel(/Preço da embalagem/).fill('1,005');
+  await dialog.getByLabel(/Quantidade gasta/).fill('1000');
+  await dialog.getByLabel('Unidade').selectOption('kg');
+  await expect(dialog.getByLabel(/Quantidade na embalagem/)).toHaveValue('1');
+  await expect(dialog.getByLabel(/Quantidade gasta/)).toHaveValue('1');
+  await dialog.getByRole('button', { name: 'Incluir no lote' }).click();
+  await expect(page.locator('.quote-price-summary dd').first()).toHaveText(
+    /1,01/,
+  );
+  await page.getByRole('button', { name: /Editar Resina Anycubic/ }).click();
+  await dialog.getByLabel('Unidade').selectOption('mL');
+  await expect(dialog.getByLabel(/Quantidade na embalagem/)).toHaveValue('');
+  await expect(dialog.getByLabel(/Quantidade gasta/)).toHaveValue('');
+  await dialog.getByRole('button', { name: 'Salvar alterações' }).click();
+
+  await other.goto('/orcamento');
+  await other.getByRole('button', { name: 'Proposta ao cliente' }).click();
+  await Promise.all([
+    page.getByLabel('Peças aproveitáveis').fill('4'),
+    other.getByLabel('Projeto ou serviço').fill('Lote para exposição'),
+  ]);
+  await page.getByRole('button', { name: 'Proposta ao cliente' }).click();
+  await expect(page.getByLabel('Projeto ou serviço')).toHaveValue(
+    'Lote para exposição',
+  );
+  await page.reload();
+  await expect(page.getByLabel('Peças aproveitáveis')).toHaveValue('4');
+  await page.getByRole('button', { name: /Editar Resina Anycubic/ }).click();
+  await dialog.getByRole('button', { name: 'Remover insumo' }).click();
+  await expect(page.getByText('O lote está sem insumos.')).toBeVisible();
+});
+
+test('clearing catalog filters returns keyboard focus to the filter summary', async ({
+  page,
+}) => {
+  await page.goto('/encontrar-cores');
+  const filters = page.locator('.studio-disclosure summary:visible');
+  await filters.click();
+  const make = page.getByRole('combobox', { name: 'Fabricante', exact: true });
+  await expect(make.locator('option').nth(1)).toBeAttached();
+  await make.selectOption({ index: 1 });
+  await page
+    .getByRole('button', { name: 'Limpar filtros', exact: true })
+    .press('Enter');
+  await expect(filters).toBeFocused();
+  await expect(make).toHaveValue('');
+});
+
+test('the Home searches the catalog for a freely chosen color', async ({
+  page,
+}) => {
   await page.goto('/');
-  const toggle = page.getByRole('button', { name: 'Alternar tema' });
-  const studio = page.locator('.studio');
-  await expect(studio).toHaveAttribute('data-theme', 'dark');
-  await toggle.click();
-  await page.reload();
-  await expect(studio).toHaveAttribute('data-theme', 'light');
-  await toggle.click();
-  await page.reload();
-  await expect(studio).toHaveAttribute('data-theme', 'dark');
+  const picker = page.getByLabel('Escolher cor');
+  await picker.fill('#123abc');
+  await page
+    .getByRole('button', { name: 'Buscar tintas', exact: true })
+    .click();
+  await expect(
+    page.locator('input[aria-label="Cor desejada"]:visible'),
+  ).toHaveValue('#123abc');
+  await expect(
+    page.getByRole('heading', { name: 'Tinta mais próxima' }),
+  ).toBeVisible();
+});
+
+test('the studio uses its dark background with a previous light preference', async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem('minipaint:theme', 'light'),
+  );
+  await page.goto('/');
+  await expect(page.locator('.studio')).toHaveCSS(
+    'background-color',
+    'rgb(11, 11, 12)',
+  );
 });
 test('a cel shading swatch opens the search with its color', async ({
   page,
@@ -214,6 +402,18 @@ test('image search reports a bad upload and can recover', async ({ page }) => {
   await expect(
     page.getByRole('textbox', { name: 'Cor desejada', exact: true }),
   ).toHaveValue('#e97b65');
+  const matches = page.getByRole('heading', { name: 'Tintas próximas' });
+  await expect(matches).toBeFocused();
+  await page
+    .getByRole('button', { name: /Usar tinta/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Voltar à busca de cores' }).click();
+  await expect(matches).toBeFocused();
+  await page.getByRole('button', { name: 'Extrair de imagem' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Buscar esta cor' }),
+  ).toBeVisible();
 });
 
 test('deleting in the atelier preserves a recipe saved in another tab', async ({
@@ -272,7 +472,7 @@ test('mobile keyboard navigation focuses the destination heading', async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await page
-    .getByRole('navigation')
+    .getByRole('navigation', { name: 'Principal' })
     .getByRole('link', { name: 'Laboratório de cores' })
     .press('Enter');
   await expect(
@@ -535,7 +735,7 @@ test('browser back closes the recipe dialog and focuses the destination', async 
   await page.goBack();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(
-    page.getByRole('heading', { name: 'Laboratório de cores' }),
+    page.getByRole('heading', { name: 'Pinte suas miniaturas.' }),
   ).toBeFocused();
 });
 
@@ -545,7 +745,7 @@ test('the primer lesson opens the comparison and keeps the current formula', asy
   await page.goto('/#misturar-tintas');
   await page.getByRole('button', { name: 'Aumentar gotas da tinta 1' }).click();
   await page
-    .getByRole('navigation')
+    .getByRole('navigation', { name: 'Principal' })
     .getByRole('link', { name: 'Academia' })
     .click();
   await page.getByRole('button', { name: /^Cursos/ }).click();
@@ -601,7 +801,8 @@ test('academy offers distinct tips and a library of free original references', a
 }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto('/#academia');
-  await page.getByRole('button', { name: /^Biblioteca/ }).click();
+  await page.getByRole('button', { name: /^Dicas práticas/ }).click();
+  await page.getByRole('button', { name: 'Biblioteca de PDFs' }).click();
   await expect(page.getByRole('heading', { name: 'Biblioteca' })).toBeFocused();
   await expect(
     page.getByRole('link', {
@@ -614,8 +815,7 @@ test('academy offers distinct tips and a library of free original references', a
   await expect(
     page.getByRole('link', { name: /Guia de limpeza da Iwata/ }),
   ).toHaveAttribute('href', /\.pdf$/);
-  await page.getByRole('button', { name: 'Voltar à Academia' }).click();
-  await page.getByRole('button', { name: /^Dicas práticas/ }).click();
+  await page.getByRole('button', { name: 'Voltar às dicas' }).click();
   await expect(
     page.getByRole('heading', { name: 'Dicas práticas' }),
   ).toBeFocused();
@@ -683,7 +883,7 @@ test('academy filters sixty project videos and sorts by views or likes on mobile
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 800 });
-  await page.goto('/#academia/projetos');
+  await page.goto('/#academia/projetos/anime');
   const media = page.locator('.academy-workshop-grid a');
   await expect(media).toHaveCount(20);
   await expect(media.first()).toHaveAttribute('href', /aK_yYlNMOSw/);
@@ -707,10 +907,10 @@ test('academy filters sixty project videos and sorts by views or likes on mobile
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     320,
   );
-  await page.getByRole('button', { name: 'Voltar à Academia' }).click();
   await page.getByRole('button', { name: /^Treinos de pintura/ }).click();
   await expect(media).toHaveCount(4);
   await page.goBack();
+  await page.getByRole('button', { name: 'Voltar à Academia' }).click();
   await page.getByRole('button', { name: /^Materiais e kits/ }).click();
   await page.getByRole('button', { name: 'Kit inicial', exact: true }).click();
   await expect(media).toHaveCount(2);
@@ -821,11 +1021,11 @@ test('first miniature shortcut, kit and academy history connect the beginner jou
   ).toBeVisible();
   await page.getByRole('link', { name: 'Ver kit essencial' }).click();
   await page
-    .getByRole('navigation')
+    .getByRole('navigation', { name: 'Principal' })
     .getByRole('link', { name: 'Academia' })
     .click();
   await expect(
-    page.getByRole('heading', { name: 'Pintar minha primeira miniatura' }),
+    page.getByRole('heading', { name: 'Retome seu curso', exact: true }),
   ).toBeVisible();
   await page.goBack();
   await expect(essentials).toBeVisible();
@@ -876,6 +1076,14 @@ test('academy searches techniques and filters confirmed Portuguese projects', as
   expect(destination.searchParams.get('search_query')).toBe(
     'pele pintura de miniaturas Realismo em português',
   );
+  await page.getByLabel('Em português').uncheck();
+  await expect(real).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Limpar filtros' }).click();
+  await expect(search).toHaveValue('');
+  await expect(
+    page.getByRole('button', { name: 'Todos', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Ordenar por')).toHaveValue('views');
 });
 
 test('atelier searches by paint and saves application notes across reloads', async ({
@@ -907,8 +1115,13 @@ test('atelier searches by paint and saves application notes across reloads', asy
     .getByRole('textbox', { name: /Observação da aplicação/ })
     .fill('Capacete sobre primer branco.');
   await page.getByRole('button', { name: 'Salvar observação' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await search.fill('capacete');
-  await expect(page.getByText('Capacete sobre primer branco.')).toBeVisible();
+  await expect(
+    page
+      .getByRole('list', { name: 'Receitas salvas' })
+      .getByText('Capacete sobre primer branco.'),
+  ).toBeVisible();
 });
 
 test('academy roadmap opens the expanded course', async ({ page }) => {
@@ -919,14 +1132,19 @@ test('academy roadmap opens the expanded course', async ({ page }) => {
     page.getByRole('heading', { name: 'Cursos', exact: true }),
   ).toBeFocused();
   const roadmap = page.locator('.academy-roadmap');
-  await expect(roadmap.getByRole('listitem')).toHaveCount(3);
+  await expect(roadmap.getByRole('listitem')).toHaveCount(4);
   await expect(roadmap.locator('img[src^="https://i.ytimg.com/"]')).toHaveCount(
-    3,
+    4,
   );
+  await expect(
+    roadmap.getByRole('button', { name: /^Iluminação, NMM e efeitos/ }),
+  ).toBeVisible();
   await roadmap.getByRole('button', { name: /^Cel shading anime 2D/ }).click();
   await expect(
     page.getByRole('heading', { name: 'Cel shading anime 2D' }),
   ).toBeFocused();
+  await expect(page.getByText('Resumo da aula')).toBeVisible();
+  await expect(page.getByText('Prática na bancada')).toBeVisible();
   const lessons = page.locator('.academy-lesson-list');
   await expect(
     lessons.getByRole('button', { name: 'Contornos e line art' }),
@@ -952,7 +1170,7 @@ test('academy restores the active lesson from URLs and browser history', async (
   ).toHaveAttribute('href', /\.pdf$/);
 
   await page.getByRole('button', { name: 'Camadas de base' }).click();
-  await expect(page).toHaveURL(/#academia\/cursos\/fundamentos\/base$/);
+  await expect(page).toHaveURL(/\/academia\/cursos\/fundamentos\/base$/);
   await page.goBack();
   await expect(primer).toBeVisible();
 
@@ -963,5 +1181,88 @@ test('academy restores the active lesson from URLs and browser history', async (
   await page.goBack();
   await expect(primer).toBeVisible();
   await page.getByRole('button', { name: 'Voltar aos cursos' }).click();
-  await expect(page).toHaveURL(/#academia\/cursos$/);
+  await expect(page).toHaveURL(/\/academia\/cursos$/);
+});
+
+test('atelier recovers valid recipes and preserves the original payload', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const original = await page.evaluate(() => {
+    const raw = JSON.stringify([
+      {
+        id: 'kept',
+        name: 'Receita recuperada',
+        hex: '#112233',
+        thinner: 0,
+        paints: [
+          { name: 'Azul', brand: 'Personalizada', hex: '#112233', drops: 2 },
+        ],
+      },
+      { id: 'bad' },
+    ]);
+    localStorage.setItem('minipaint:recipes:v1', raw);
+    return raw;
+  });
+  await page.goto('/#meu-atelie');
+  await expect(
+    page
+      .getByRole('alert')
+      .filter({ hasText: 'Receitas locais indisponíveis' }),
+  ).toBeVisible();
+  await page
+    .getByRole('button', { name: 'Recuperar receitas válidas' })
+    .click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Recuperar receitas', exact: true })
+    .click();
+  await expect(
+    page.getByRole('button', { name: /^Receita recuperada ·/ }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => {
+      const archive = Object.keys(localStorage).find((key) =>
+        key.startsWith('minipaint:recipes:v1:recovery:'),
+      );
+      return archive ? localStorage.getItem(archive) : null;
+    }),
+  ).toBe(original);
+});
+
+test('atelier reports duplicate imports and keeps both selected recipes', async ({
+  page,
+}) => {
+  await page.goto('/#meu-atelie');
+  await page.getByText('Backup de receitas', { exact: true }).click();
+  const recipes = ['Azul', 'Verde', 'Violeta'].map((name, i) => ({
+    id: String(i),
+    name,
+    hex: '#112233',
+    thinner: 0,
+    paints: [{ name, brand: 'Personalizada', hex: '#112233', drops: 2 }],
+  }));
+  const backup = {
+    name: 'receitas.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ version: 1, recipes })),
+  };
+  const input = page.locator('input[type=file]');
+  await input.setInputFiles(backup);
+  await expect(
+    page.getByText('Receitas adicionadas: 3. Duplicadas ignoradas: 0.'),
+  ).toBeVisible();
+  await input.setInputFiles(backup);
+  await expect(
+    page.getByText('Receitas adicionadas: 0. Duplicadas ignoradas: 3.'),
+  ).toBeVisible();
+  const options = page.getByRole('checkbox', { name: 'Comparar' });
+  await options.nth(0).check();
+  await options.nth(1).check();
+  await expect(options.nth(2)).toBeDisabled();
+  await expect(options.nth(0)).toBeChecked();
+  await options.nth(0).uncheck();
+  await options.nth(2).check();
+  await expect(options.nth(1)).toBeChecked();
+  await expect(options.nth(2)).toBeChecked();
 });

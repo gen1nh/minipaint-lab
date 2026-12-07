@@ -10,9 +10,5 @@ export async function openLabTool(page: Page, name: string) {
 }
 
 export async function openMixerFromHome(page: Page) {
-  await page.getByRole('button', { name: 'Abrir laboratório' }).click();
-  await page
-    .getByRole('main')
-    .getByRole('button', { name: /^Misturar tintas/ })
-    .click();
+  await page.getByRole('button', { name: /^Misturar tintas/ }).click();
 }

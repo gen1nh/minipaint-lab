@@ -8,6 +8,9 @@ test('all sections share the workspace gutters without horizontal overflow', asy
     '/',
     '/laboratorio',
     '/misturar-tintas',
+    '/custos-de-materiais',
+    '/orcamento',
+    '/buscar',
     '/encontrar-cores',
     '/cel-shading',
     '/#meu-atelie',
@@ -33,8 +36,14 @@ test('all sections share the workspace gutters without horizontal overflow', asy
           (item) => item.getClientRects().length,
         );
         const style = getComputedStyle(main);
+        const headingPanel = heading?.closest('.tool-heading');
+        const brand = document.querySelector('.studio-bar .brand');
         return {
           width: bounds.width,
+          brandLeft: brand?.getBoundingClientRect().left ?? -1,
+          headingPadding: headingPanel
+            ? parseFloat(getComputedStyle(headingPanel).paddingLeft)
+            : null,
           inset: heading?.getBoundingClientRect().left ?? -1,
           leftEdge: bounds.left + parseFloat(style.paddingLeft),
           rightEdge: bounds.right - parseFloat(style.paddingRight),
@@ -43,11 +52,33 @@ test('all sections share the workspace gutters without horizontal overflow', asy
         };
       });
       expect(layout.width, route).toBeLessThanOrEqual(1312);
+      expect(layout.brandLeft, route).toBeCloseTo(layout.leftEdge, 0);
+      if (layout.headingPadding !== null) {
+        expect(layout.headingPadding, route).toBe(0);
+      }
       expect(layout.inset, route).toBeGreaterThanOrEqual(layout.leftEdge - 1);
       expect(layout.contentRight, route).toBeLessThanOrEqual(
         layout.rightEdge + 1,
       );
       expect(layout.scrollWidth, route).toBeLessThanOrEqual(width + 1);
+      if (route === '/laboratorio' && width === 1440) {
+        const cards = await workspace
+          .locator('.media-card')
+          .evaluateAll((elements) => {
+            const rows = new Map<number, number>();
+            for (const element of elements) {
+              const top = element.getBoundingClientRect().top;
+              rows.set(top, (rows.get(top) ?? 0) + 1);
+            }
+            return [...rows.values()];
+          });
+        expect(cards).toEqual([2, 2]);
+      }
+      for (const field of await workspace
+        .locator('.search-field:visible')
+        .all()) {
+        await expect(field).toHaveCSS('height', '44px');
+      }
     }
   }
 });
@@ -72,11 +103,6 @@ for (const width of [390, 1280]) {
     ).toBeVisible();
     await page.screenshot({
       path: info.outputPath('mixer-dark.png'),
-      fullPage: true,
-    });
-    await page.getByRole('button', { name: 'Alternar tema' }).click();
-    await page.screenshot({
-      path: info.outputPath('mixer-light.png'),
       fullPage: true,
     });
     expect(
@@ -121,24 +147,26 @@ for (const width of [320, 1280]) {
           const art = panel
             .querySelector('.cel-artwork-image')!
             .getBoundingClientRect();
-          const settings = panel
-            .querySelector('.cel-settings')!
+          const editor = panel
+            .querySelector('.cel-editor')!
+            .getBoundingClientRect();
+          const tones = panel
+            .querySelector('.cel-tones')!
             .getBoundingClientRect();
           return {
             fillsStage:
               stage.width === art.width && stage.height === art.height,
-            controlsBeforeArtwork: settings.bottom <= stage.top,
-            sideBySide:
-              panel.querySelector('.cel-editor')!.getBoundingClientRect()
-                .right <=
-              panel.querySelector('.cel-preview')!.getBoundingClientRect().left,
+            controlsBeforeArtwork: editor.bottom <= stage.top,
+            artworkBesideControls: editor.right <= stage.left,
+            tonesBelowControls: editor.bottom <= tones.top,
             fitsViewport: document.documentElement.scrollWidth <= innerWidth,
           };
         });
       expect(geometry).toEqual({
         fillsStage: true,
         controlsBeforeArtwork: width === 320,
-        sideBySide: width === 1280,
+        artworkBesideControls: width === 1280,
+        tonesBelowControls: true,
         fitsViewport: true,
       });
       const pixels = await page.evaluate(
@@ -189,3 +217,44 @@ for (const width of [320, 1280]) {
     },
   );
 }
+
+test('the editorial gallery supports keyboard navigation with reduced motion', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 850 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const gallery = page.getByRole('region', { name: 'Galeria de pintura' });
+  await expect(
+    gallery.getByRole('link', { name: 'Ver no YouTube: Batman realista' }),
+  ).toHaveAttribute('href', 'https://www.youtube.com/watch?v=VjUy1T7t6Hg');
+  await expect(
+    gallery.getByRole('link', {
+      name: 'Ver no YouTube: Goku em cel shading',
+    }),
+  ).toHaveAttribute('href', 'https://www.youtube.com/watch?v=wEua0gUq44k');
+  await expect(
+    gallery.getByRole('link', { name: /Ver no YouTube: Pincel seco/ }),
+  ).toHaveAttribute('href', 'https://www.youtube.com/watch?v=lhIJQlVcwsc');
+  await expect(gallery.locator('.studio-study')).toHaveCount(6);
+  const previous = gallery.getByRole('button', { name: 'Vídeo anterior' });
+  const next = gallery.getByRole('button', { name: 'Próximo vídeo' });
+  await expect(previous).toBeDisabled();
+  await expect(next).toBeEnabled();
+  await next.focus();
+  await page.keyboard.press('Enter');
+  await expect(previous).toBeEnabled();
+  await previous.focus();
+  await page.keyboard.press('Enter');
+  await expect(previous).toBeDisabled();
+  const photo = page.locator('.studio-hero-photo img');
+  await expect(photo).toHaveCSS('transform', 'none');
+  await page.route('https://www.youtube-nocookie.com/embed/**', (route) =>
+    route.fulfill({ body: '<html></html>', contentType: 'text/html' }),
+  );
+  await gallery.getByRole('button', { name: /Reproduzir Pincel seco/ }).click();
+  await expect(gallery.locator('iframe')).toHaveAttribute(
+    'src',
+    'https://www.youtube-nocookie.com/embed/lhIJQlVcwsc?autoplay=1',
+  );
+});
