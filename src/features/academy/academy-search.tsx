@@ -27,6 +27,29 @@ const kinds = {
   PDF: FileText,
 };
 
+const techniques = [
+  ['Preparo e primer', /primer|prepar|lixa|limpeza/],
+  ['Pincel e camadas', /pincel|camada|layer|blend|diluic/],
+  ['Aerógrafo', /aerograf|airbrush/],
+  [
+    'Luz e sombra',
+    /cel shading|slapchop|zenital|zenithal|sombra|ilumin|contraste/,
+  ],
+  ['Metal e reflexo', /metali|nmm|metal|reflex/],
+] as const;
+
+function levelFor(url: string, keywords: string) {
+  if (
+    /\/fundamentos(?:\/|$)/.test(url) ||
+    /iniciante|primeira miniatura|basico/.test(keywords)
+  )
+    return 'Iniciante';
+  if (/avancad|nmm|non metallic|osl/.test(keywords)) return 'Avançado';
+  if (/\/academia\/cursos\//.test(url) || /projeto|tecnica/.test(keywords))
+    return 'Intermediário';
+  return '';
+}
+
 const entries = [
   ...courses.flatMap((course) => [
     {
@@ -74,10 +97,19 @@ const entries = [
     context: pdf.creator + ' · ' + pdf.language,
     url: pdf.url,
   })),
-].map((entry) => ({
-  ...entry,
-  keywords: searchText([entry.title, entry.kind, entry.context].join(' ')),
-}));
+].map((entry) => {
+  const keywords = searchText(
+    [entry.title, entry.kind, entry.context].join(' '),
+  );
+  return {
+    ...entry,
+    keywords,
+    level: levelFor(entry.url, keywords),
+    techniques: techniques
+      .filter(([, pattern]) => pattern.test(keywords))
+      .map(([name]) => name),
+  };
+});
 
 const index = new Fuse(entries, {
   keys: ['keywords'],
@@ -91,18 +123,28 @@ export function AcademySearch({ onOpen }: { onOpen: (path: string) => void }) {
   );
   const input = useRef<HTMLInputElement>(null);
   const resultList = useRef<HTMLUListElement>(null);
+  const [technique, setTechnique] = useState('');
+  const [level, setLevel] = useState('');
   const [kind, setKind] = useState<keyof typeof kinds | ''>('');
   useEffect(() => {
     input.current?.focus();
   }, []);
   const term = searchText(query);
-  const results =
-    term.length >= 2
-      ? index
-          .search(term)
-          .filter(({ item }) => !kind || item.kind === kind)
-          .slice(0, 16)
-      : [];
+  const hasFilters = Boolean(kind || technique || level);
+  const showResults = term.length >= 2 || hasFilters;
+  const ranked =
+    term.length >= 2 ? index.search(term).map(({ item }) => item) : entries;
+  const results = showResults
+    ? ranked
+        .filter(
+          (item) =>
+            (!kind || item.kind === kind) &&
+            (!level || item.level === level) &&
+            (!technique ||
+              item.techniques.some((value) => value === technique)),
+        )
+        .slice(0, 16)
+    : [];
 
   function update(value: string) {
     const url = new URL(location.href);
@@ -140,15 +182,40 @@ export function AcademySearch({ onOpen }: { onOpen: (path: string) => void }) {
             options: Object.keys(kinds),
             onChange: (value) => setKind(value as typeof kind),
           },
+          {
+            label: 'Técnica',
+            value: technique,
+            emptyLabel: 'Todas as técnicas',
+            options: techniques.map(([name]) => name),
+            onChange: setTechnique,
+          },
+          {
+            label: 'Nível',
+            value: level,
+            emptyLabel: 'Todos os níveis',
+            options: ['Iniciante', 'Intermediário', 'Avançado'],
+            onChange: setLevel,
+          },
         ]}
+        onReset={
+          query || hasFilters
+            ? () => {
+                update('');
+                setKind('');
+                setTechnique('');
+                setLevel('');
+                input.current?.focus();
+              }
+            : undefined
+        }
       />
-      {term.length < 2 && (
+      {!showResults && (
         <p>
           Digite pelo menos duas letras. Experimente “primer”, “aerógrafo” ou
           “Goku”.
         </p>
       )}
-      {term.length >= 2 && (
+      {showResults && (
         <>
           <p role="status">
             {results.length
@@ -156,7 +223,7 @@ export function AcademySearch({ onOpen }: { onOpen: (path: string) => void }) {
               : 'Nenhum resultado na Academia.'}
           </p>
           <ul className="academy-search-results" ref={resultList}>
-            {results.map(({ item }) => {
+            {results.map((item) => {
               const Icon = kinds[item.kind];
               return (
                 <li key={item.kind + ':' + item.title + ':' + item.url}>
@@ -190,7 +257,9 @@ export function AcademySearch({ onOpen }: { onOpen: (path: string) => void }) {
                     <span className="academy-search-copy">
                       <strong>{item.title}</strong>
                       <small>
-                        {item.kind} · {item.context}
+                        {[item.kind, item.level, item.context]
+                          .filter(Boolean)
+                          .join(' · ')}
                       </small>
                     </span>
                   </a>

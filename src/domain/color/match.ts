@@ -122,3 +122,46 @@ export function reverseMix(
   }
   return results.sort((a, b) => a.distance - b.distance).slice(0, 5);
 }
+
+export function mixSelectedPaints(
+  target: string,
+  paints: readonly CatalogPaint[],
+) {
+  if (paints.length < 2 || paints.length > 3) return [];
+  const targetLab = lab(target);
+  const results: ReturnType<typeof reverseMix> = [];
+  for (let a = 1; a <= 4; a++) {
+    for (let b = 1; b <= 4; b++) {
+      for (let c = 1; c <= (paints.length === 3 ? 4 : 1); c++) {
+        const amounts = [a, b, c];
+        if (
+          amounts
+            .slice(0, paints.length)
+            .reduce((sum, amount) => sum + amount, 0) > 8
+        )
+          continue;
+        const ingredients = paints.map((paint, index) => ({
+          paint,
+          drops: amounts[index]!,
+        }));
+        const hex = mixPigments(
+          ingredients.map(({ paint, drops }) => ({ hex: paint.hex, drops })),
+        );
+        results.push({
+          ingredients,
+          hex,
+          distance: distance(targetLab, lab(hex)),
+        });
+      }
+    }
+  }
+  const seen = new Set<string>();
+  return results
+    .sort((a, b) => a.distance - b.distance)
+    .filter(({ hex }) => {
+      if (seen.has(hex)) return false;
+      seen.add(hex);
+      return true;
+    })
+    .slice(0, 5);
+}

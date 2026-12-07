@@ -519,6 +519,9 @@ export function App() {
                     )
                   }
                   onFind={(hex) => find(hex, true)}
+                  onMixColor={(hex) =>
+                    openMix([{ name: 'Cor da paleta', brand: '', hex, drops: 1 }])
+                  }
                   onOpen={go}
                 />
               </motion.div>
@@ -595,6 +598,7 @@ export function App() {
                   }}
                   onShading={() => go('cel')}
                   onMixer={() => go('lab')}
+                  onRecipe={openMix}
                 />
               </motion.div>
             )}

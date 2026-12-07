@@ -618,3 +618,29 @@
   gap: 2px;
   overflow-wrap: anywhere;
 }
+
+.academy-paint-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: var(--space-group);
+}
+
+.academy-paint-stages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-inline);
+  padding: 0;
+  list-style: none;
+}
+.academy-paint-stages figure {
+  display: grid;
+  gap: var(--space-inline);
+  margin: 0;
+}
+.academy-paint-stages img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--radius-control);
+  background: var(--field);
+}

@@ -8,15 +8,27 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { useCatalog } from '../../infrastructure/use-catalog';
-import { matchPaints, reverseMix } from '../../domain/color/match';
+import {
+  matchPaints,
+  mixSelectedPaints,
+  reverseMix,
+} from '../../domain/color/match';
 import { Corrector } from './corrector';
 import { FilterBar } from '../../ui/filter-bar';
 import { ImageExtractor } from './image-extractor';
 import type { RecipePaint } from '../../domain/color/saved-recipe';
+import { CatalogPicker } from '../../ui/catalog-picker';
+import type { CatalogPaint } from '../../domain/color/catalog';
+import { PaintInventory } from './paint-inventory';
+import {
+  paintKey,
+  useOwnedPaints,
+} from '../../infrastructure/use-owned-paints';
 import { ColorField } from '../../ui/color-field';
 
 const modes = [
   { id: 'search', label: 'Buscar tinta', Icon: Search },
+  { id: 'inventory', label: 'Minhas tintas', Icon: SlidersHorizontal },
   { id: 'image', label: 'Extrair de imagem', Icon: ImagePlus },
   { id: 'correct', label: 'Corrigir mistura', Icon: Pipette },
 ] as const;
@@ -37,6 +49,8 @@ export function ColorTools({
   const { paints, status, brands, retry } = useCatalog();
   const [mode, setMode] = useState<Mode>('search');
   const [target, setTarget] = useState(request?.hex ?? '#d46b26');
+  const owned = useOwnedPaints();
+  const [ownedOnly, setOwnedOnly] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [brand, setBrand] = useState('');
   const [range, setRange] = useState('');
@@ -45,10 +59,13 @@ export function ColorTools({
   );
   const [showAll, setShowAll] = useState(!request?.automatic);
   const [showMixes, setShowMixes] = useState(false);
+  const [chosen, setChosen] = useState<CatalogPaint[]>([]);
+  const [mixMessage, setMixMessage] = useState('');
   const filterSummary = useRef<HTMLElement>(null);
   const activeFilters = [
     brand,
     range,
+    ownedOnly ? 'Minhas tintas' : '',
     advanced ? 'Misturas de três tintas' : '',
   ].filter(Boolean);
   const searchHeading = useRef<HTMLHeadingElement>(null);
@@ -88,9 +105,10 @@ export function ColorTools({
       paints.filter(
         (paint) =>
           (!brand || paint.brand === brand) &&
-          (!range || paint.range === range),
+          (!range || paint.range === range) &&
+          (!ownedOnly || owned.has(paintKey(paint))),
       ),
-    [paints, brand, range],
+    [paints, brand, range, ownedOnly, owned],
   );
   const matches = useMemo(() => {
     if (!searchRequested || !paints.length) return null;
@@ -119,13 +137,21 @@ export function ColorTools({
     }
     return [...groups.entries()];
   }, [matches]);
-  const recipes = useMemo(
-    () =>
-      searchRequested && showMixes && paints.length
-        ? reverseMix(target, pool, advanced)
-        : [],
-    [searchRequested, showMixes, paints.length, target, pool, advanced],
-  );
+  const recipes = useMemo(() => {
+    if (!searchRequested || !showMixes || !paints.length || chosen.length === 1)
+      return [];
+    return chosen.length
+      ? mixSelectedPaints(target, chosen)
+      : reverseMix(target, pool, advanced);
+  }, [
+    searchRequested,
+    showMixes,
+    paints.length,
+    target,
+    pool,
+    advanced,
+    chosen,
+  ]);
 
   useLayoutEffect(() => {
     if (!imageTransfer.current || mode !== 'search') return;
@@ -233,17 +259,23 @@ export function ColorTools({
               ]}
               toggles={[
                 {
+                  label: 'Somente minhas tintas',
+                  checked: ownedOnly,
+                  onChange: setOwnedOnly,
+                },
+                {
                   label: 'Incluir misturas de três tintas',
                   checked: advanced,
                   onChange: setAdvanced,
                 },
               ]}
               onReset={
-                brand || range || advanced
+                brand || range || advanced || ownedOnly
                   ? () => {
                       setBrand('');
                       setRange('');
                       setAdvanced(false);
+                      setOwnedOnly(false);
                       filterSummary.current?.focus();
                     }
                   : undefined
@@ -260,9 +292,8 @@ export function ColorTools({
                 </h2>
                 {showAll && matches.length > 0 && (
                   <small className="color-results-count">
-                    {matches.length}{' '}
-                    {matches.length === 1 ? 'tinta' : 'tintas'} em{' '}
-                    {catalogGroups.length}{' '}
+                    {matches.length} {matches.length === 1 ? 'tinta' : 'tintas'}{' '}
+                    em {catalogGroups.length}{' '}
                     {catalogGroups.length === 1 ? 'catálogo' : 'catálogos'}
                   </small>
                 )}
@@ -313,8 +344,7 @@ export function ColorTools({
                       <div className="color-catalog-group-head">
                         <h3>{catalogBrand}</h3>
                         <span>
-                          {items.length}{' '}
-                          {items.length === 1 ? 'cor' : 'cores'}
+                          {items.length} {items.length === 1 ? 'cor' : 'cores'}
                         </span>
                       </div>
                       <ul
@@ -421,8 +451,60 @@ export function ColorTools({
             {showMixes && (
               <section className="tool-surface">
                 <h2>Misturas sugeridas</h2>
+                <details className="studio-disclosure">
+                  <summary>Escolher duas ou três tintas</summary>
+                  <ul>
+                    {chosen.map((paint) => (
+                      <li key={paintKey(paint)}>
+                        {paint.name} · {paint.brand}
+                        <button
+                          type="button"
+                          className="tool-secondary"
+                          aria-label={`Retirar ${paint.name} da mistura sugerida`}
+                          onClick={() => {
+                            setChosen((current) =>
+                              current.filter((item) => item !== paint),
+                            );
+                            setMixMessage('');
+                          }}
+                        >
+                          Retirar
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {chosen.length < 3 && (
+                    <CatalogPicker
+                      selected={{
+                        name: 'Selecionar tinta',
+                        hex: '#808080',
+                        brand: '',
+                      }}
+                      action="Adicionar tinta à busca"
+                      onSelect={(paint) => {
+                        if (
+                          chosen.some(
+                            (item) => paintKey(item) === paintKey(paint),
+                          )
+                        ) {
+                          setMixMessage(
+                            'Essa tinta já está na mistura sugerida.',
+                          );
+                          return;
+                        }
+                        setChosen((current) => [...current, paint]);
+                        setMixMessage('');
+                      }}
+                    />
+                  )}
+                  {mixMessage && <p role="status">{mixMessage}</p>}
+                </details>
                 {!recipes.length && (
-                  <p>Nenhuma mistura sugerida para esta busca.</p>
+                  <p>
+                    {chosen.length === 1
+                      ? 'Escolha mais uma tinta para calcular as proporções.'
+                      : 'Nenhuma mistura sugerida para esta busca.'}
+                  </p>
                 )}
                 <ul className="formula-list">
                   {recipes.map((recipe, index) => (
@@ -433,7 +515,15 @@ export function ColorTools({
                         aria-hidden="true"
                       />
                       <div>
-                        <strong>{recipe.hex}</strong>
+                        <strong>{recipe.hex}</strong> · cor estimada
+                        <p>
+                          Alvo {target}{' '}
+                          <span
+                            className="catalog-swatch"
+                            style={{ background: target }}
+                            aria-hidden="true"
+                          />
+                        </p>
                         <ul>
                           {recipe.ingredients.map(
                             ({ paint, drops }, ingredient) => (
@@ -473,6 +563,7 @@ export function ColorTools({
           </div>
         )}
       </div>
+      {mode === 'inventory' && <PaintInventory paints={paints} />}
       <div hidden={mode !== 'image'}>
         <ImageExtractor
           onPick={(hex) => {

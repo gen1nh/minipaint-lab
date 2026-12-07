@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { celPalette } from '../../domain/color/cel-palette';
 import { CatalogPicker } from '../../ui/catalog-picker';
@@ -18,6 +18,8 @@ type RegionSettings = {
   temperature: number;
 };
 
+const CelModelViewer = lazy(() => import('./cel-model-viewer'));
+
 const defaultSettings: RegionSettings = { contrast: 0.8, temperature: 0 };
 
 export function CelShading({
@@ -25,33 +27,51 @@ export function CelShading({
 }: {
   onFind: (hex: string, context: string, trigger: string) => void;
 }) {
+  const [threeDimensional, setThreeDimensional] = useState(false);
+  const [modelId, setModelId] = useState('pixiv');
   const [choice, setChoice] = useState<ArtworkChoice>('kid');
   const [region, setRegion] = useState<Region>('clothes');
   const [settings, setSettings] = useState<
     Partial<Record<Region, RegionSettings>>
   >({});
   const active =
-    choice === 'wikipe'
+    !threeDimensional && choice === 'wikipe'
       ? regions[0]
       : regions.find((item) => item.id === region)!;
+  function regionLabel(item: (typeof regions)[number]) {
+    if (!threeDimensional) return item.label;
+    if (modelId === 'creature' && item.id === 'hair') return 'Chifres';
+    if (modelId !== 'pixiv' && item.id === 'clothes') return 'Armadura';
+    return item.id === 'body' ? 'Pele' : item.label;
+  }
+  const activeLabel = regionLabel(active);
   const { paint, contrast, temperature } =
     settings[active.id] ?? defaultSettings;
   const activeHasPalette =
-    !!paint || active.id === 'clothes' || choice === 'wikipe';
+    threeDimensional ||
+    !!paint ||
+    active.id === 'clothes' ||
+    (!threeDimensional && choice === 'wikipe');
   const displayBase =
-    paint?.hex ?? (activeHasPalette ? '#d46b26' : active.original);
+    paint?.hex ??
+    (threeDimensional
+      ? active.original
+      : activeHasPalette
+        ? '#d46b26'
+        : active.original);
   const palette = celPalette(displayBase, contrast, temperature);
   const palettes = useMemo(() => {
     const result: RegionPalettes = {};
-    for (const { id } of regions) {
+    for (const { id, original } of regions) {
       const entry = settings[id] ?? defaultSettings;
       if (
+        threeDimensional ||
         entry.paint ||
         id === 'clothes' ||
-        (choice === 'wikipe' && id === 'hair')
+        (!threeDimensional && choice === 'wikipe' && id === 'hair')
       ) {
         result[id] = celPalette(
-          entry.paint?.hex ?? '#d46b26',
+          entry.paint?.hex ?? (threeDimensional ? original : '#d46b26'),
           entry.contrast,
           entry.temperature,
         ).map(({ hex }) => hex);
@@ -59,7 +79,7 @@ export function CelShading({
     }
 
     return result;
-  }, [choice, settings]);
+  }, [choice, settings, threeDimensional]);
 
   function updateRegion(patch: Partial<RegionSettings>) {
     setSettings((current) => ({
@@ -82,38 +102,40 @@ export function CelShading({
               role="group"
               aria-label="Região para editar"
             >
-              {(choice === 'wikipe' ? regions.slice(0, 1) : regions).map(
-                (item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-pressed={active.id === item.id}
-                    onClick={() => setRegion(item.id)}
-                  >
-                    <span
-                      className="cel-region-chip"
-                      style={{
-                        background:
-                          settings[item.id]?.paint?.hex ?? item.original,
-                      }}
-                      aria-hidden="true"
-                    />
-                    <span>
-                      <strong>{item.label}</strong>
-                      <small>
-                        {settings[item.id]?.paint?.name ??
-                          (item.id === 'clothes' || choice === 'wikipe'
-                            ? 'Cor de exemplo'
-                            : 'Cor original')}
-                      </small>
-                    </span>
-                  </button>
-                ),
-              )}
+              {(!threeDimensional && choice === 'wikipe'
+                ? regions.slice(0, 1)
+                : regions
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={active.id === item.id}
+                  onClick={() => setRegion(item.id)}
+                >
+                  <span
+                    className="cel-region-chip"
+                    style={{
+                      background:
+                        settings[item.id]?.paint?.hex ?? item.original,
+                    }}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    <strong>{regionLabel(item)}</strong>
+                    <small>
+                      {settings[item.id]?.paint?.name ??
+                        (item.id === 'clothes' ||
+                        (!threeDimensional && choice === 'wikipe')
+                          ? 'Cor de exemplo'
+                          : 'Cor original')}
+                    </small>
+                  </span>
+                </button>
+              ))}
             </div>
           </div>
           <div className="tool-settings cel-settings">
-            <h2>Tinta-base · {active.label}</h2>
+            <h2>Tinta-base · {activeLabel}</h2>
             <CatalogPicker
               key={active.id}
               selected={
@@ -177,15 +199,45 @@ export function CelShading({
           aria-label="Prévia da pintura"
         >
           <h2>Prévia da pintura</h2>
-          <CelArtwork
-            choice={choice}
-            onChoose={setChoice}
-            palettes={palettes}
-          />
+          <div
+            className="tool-modes"
+            role="group"
+            aria-label="Formato da prévia"
+          >
+            <button
+              type="button"
+              aria-pressed={!threeDimensional}
+              onClick={() => setThreeDimensional(false)}
+            >
+              Ilustração
+            </button>
+            <button
+              type="button"
+              aria-pressed={threeDimensional}
+              onClick={() => setThreeDimensional(true)}
+            >
+              Modelo 3D
+            </button>
+          </div>
+          {threeDimensional ? (
+            <Suspense fallback={<p role="status">Abrindo visualizador…</p>}>
+              <CelModelViewer
+                palettes={palettes}
+                modelId={modelId}
+                onModelChange={setModelId}
+              />
+            </Suspense>
+          ) : (
+            <CelArtwork
+              choice={choice}
+              onChoose={setChoice}
+              palettes={palettes}
+            />
+          )}
         </section>
         {activeHasPalette && (
           <section className="tool-surface cel-tones">
-            <h2>Da sombra ao brilho · {active.label}</h2>
+            <h2>Da sombra ao brilho · {activeLabel}</h2>
             <ul className="swatch-grid cel-palette">
               {palette.map(({ role, hex }, index) => (
                 <li key={role}>
@@ -196,7 +248,7 @@ export function CelShading({
                     onClick={(event) =>
                       onFind(
                         hex,
-                        `${role} · ${active.label}`,
+                        `${role} · ${activeLabel}`,
                         event.currentTarget.id,
                       )
                     }
