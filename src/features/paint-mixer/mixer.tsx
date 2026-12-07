@@ -1,3 +1,8 @@
+import {
+  writeMixDraft,
+  type MixDraft,
+} from '../../infrastructure/mix-draft-store';
+import { useStudioNotice } from '../../ui/studio-notice';
 import { defaultPrimer, type PrimerSetup } from '../../domain/color/primer';
 import { DilutionControls } from './dilution-controls';
 import type { Preparation } from '../../domain/color/dilution';
@@ -12,19 +17,12 @@ import { mixPigments } from '../../domain/color/spectral-mix';
 import { SaveRecipe } from './save-recipe';
 import { NearestPaint } from './nearest-paint';
 import { PrimerPreview } from './primer-preview';
-import { paintBrandLabel } from '../../domain/color/saved-recipe';
-import type { CatalogPaint } from '../../domain/color/catalog';
-type Paint = {
-  id: number;
-  name: string;
-  brand: string;
-  hex: string;
-  drops: number;
-  tintingStrength?: number;
-  code?: string;
-  range?: string;
-  catalog?: CatalogPaint;
-};
+import {
+  paintBrandLabel,
+  recipePaint,
+  type RecipePaint,
+} from '../../domain/color/saved-recipe';
+type Paint = RecipePaint & { id: number };
 export function Mixer({
   initialPaints,
   initialThinner = 0,
@@ -33,17 +31,26 @@ export function Mixer({
   primerRequest = 0,
   active = true,
   onDirtyChange,
+  restoredDraft,
+  onDraftChange,
+  onCorrect,
 }: {
-  initialPaints?: Omit<Paint, 'id'>[];
+  initialPaints?: RecipePaint[];
   initialThinner?: number;
   initialPreparation?: Preparation;
   initialPrimer?: PrimerSetup;
   primerRequest?: number;
   active?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
+  restoredDraft?: MixDraft;
+  onDraftChange?: (draft?: MixDraft) => void;
+  onCorrect?: (hex: string, drops: number) => void;
 } = {}) {
   const [paints, setPaints] = useState<Paint[]>(
-    initialPaints?.map((p, i) => ({ ...p, id: i + 1 })) ?? [
+    (restoredDraft?.paints ?? initialPaints)?.map((p, i) => ({
+      ...recipePaint(p),
+      id: i + 1,
+    })) ?? [
       {
         id: 1,
         name: 'Preto',
@@ -65,12 +72,17 @@ export function Mixer({
   const addButton = useRef<HTMLButtonElement>(null);
   const ingredients = useRef<HTMLDivElement>(null);
   const focusPaint = useRef<number | undefined>(undefined);
-  const nextId = useRef((initialPaints?.length ?? 2) + 1);
-  const [preparation, setPreparation] = useState<Preparation>(
-    initialPreparation ?? { application: initialThinner ? 'brush' : 'color' },
+  const nextId = useRef(
+    (restoredDraft?.paints.length ?? initialPaints?.length ?? 2) + 1,
   );
-  const [thinner, setThinner] = useState(initialThinner);
-  const [primer, setPrimer] = useState(initialPrimer);
+  const [preparation, setPreparation] = useState<Preparation>(
+    restoredDraft?.preparation ??
+      initialPreparation ?? { application: initialThinner ? 'brush' : 'color' },
+  );
+  const [thinner, setThinner] = useState(
+    restoredDraft?.thinner ?? initialThinner,
+  );
+  const [primer, setPrimer] = useState(restoredDraft?.primer ?? initialPrimer);
   const formula = JSON.stringify([paints, preparation, thinner]);
   const previousFormula = useRef(formula);
   useLayoutEffect(() => {
@@ -82,7 +94,7 @@ export function Mixer({
     }
   }, [formula]);
   const snapshot = JSON.stringify([formula, primer]);
-  const baseline = useRef(snapshot);
+  const baseline = useRef(restoredDraft ? null : snapshot);
   useLayoutEffect(() => {
     onDirtyChange?.(baseline.current !== snapshot);
   }, [snapshot, onDirtyChange]);
@@ -96,6 +108,46 @@ export function Mixer({
   }, [paints]);
   const result = calculateRecipe(paints, thinner);
   const spectralHex = useMemo(() => mixPigments(paints), [paints]);
+  const notify = useStudioNotice();
+  const draftError = useRef(false);
+  const previousDraft = useRef<MixDraft | undefined>(restoredDraft);
+  useLayoutEffect(() => {
+    const draft =
+      baseline.current !== snapshot
+        ? {
+            paints: paints.map(recipePaint),
+            thinner,
+            preparation,
+            primer,
+            hex: spectralHex,
+          }
+        : undefined;
+    if (!draft && !previousDraft.current) return;
+    previousDraft.current = draft;
+    onDraftChange?.(draft);
+    try {
+      writeMixDraft(draft);
+      draftError.current = false;
+    } catch {
+      if (draft && !draftError.current) {
+        draftError.current = true;
+        notify(
+          'O navegador não conseguiu guardar o rascunho para a próxima visita.',
+          true,
+        );
+      }
+    }
+  }, [
+    snapshot,
+    paints,
+    thinner,
+    preparation,
+    primer,
+    spectralHex,
+    onDraftChange,
+    notify,
+  ]);
+  const paintDrops = result.paint;
   const pair =
     paints.length === 2 && paints[0] && paints[1]
       ? ([paints[0], paints[1]] as const)
@@ -139,7 +191,7 @@ export function Mixer({
   }
   return (
     <>
-      <div hidden={Boolean(sample)} className="mixer-content">
+      <div hidden={Boolean(sample)} className="tool-page mixer-content">
         <StudioHeading
           title="Mistura de cores"
           description="Escolha as tintas e ajuste as gotas para criar sua mistura."
@@ -177,7 +229,7 @@ export function Mixer({
                       focusPaint.current = id;
                       setPaints((current) => [
                         ...current,
-                        { ...paint, id, drops: 1, catalog: paint },
+                        { ...paint, id, drops: 1 },
                       ]);
                     }}
                   />
@@ -193,9 +245,7 @@ export function Mixer({
                     <legend className="sr-only">Tinta {i + 1}</legend>
                     <div className="ingredient-paint">
                       <CatalogPicker
-                        selected={
-                          p.catalog ?? { ...p, brand: paintBrandLabel(p.brand) }
-                        }
+                        selected={{ ...p, brand: paintBrandLabel(p.brand) }}
                         fallbackDetails={
                           p.name === 'Nova tinta'
                             ? 'Escolha no catálogo'
@@ -205,7 +255,6 @@ export function Mixer({
                           change(p.id, {
                             ...paint,
                             tintingStrength: 1,
-                            catalog: paint,
                           })
                         }
                       />
@@ -312,10 +361,11 @@ export function Mixer({
                 <div
                   className="mix-result-swatch"
                   style={{ background: spectralHex }}
-                  aria-hidden="true"
-                />
-
-                <output aria-live="polite">Resultado: {spectralHex}</output>
+                >
+                  <output aria-live="polite">
+                    <span>Resultado estimado</span> {spectralHex}
+                  </output>
+                </div>
                 <NearestPaint hex={spectralHex} />
                 <div className="mix-proportions" aria-hidden="true">
                   {paints.map((p) => (
@@ -382,20 +432,39 @@ export function Mixer({
                 />
               </div>
             </div>
-            <SaveRecipe
-              paints={paints}
-              thinner={thinner}
-              preparation={preparation}
-              primer={
-                primer ?? (preview === 'primer' ? defaultPrimer : undefined)
-              }
-              active={active}
-              onSaved={() => {
-                baseline.current = snapshot;
-                onDirtyChange?.(false);
-              }}
-              hex={spectralHex}
-            />
+            <div className="mix-actions">
+              {onCorrect && (
+                <button
+                  type="button"
+                  id="correct-current-mix"
+                  className="tool-secondary"
+                  onClick={() => onCorrect(spectralHex, paintDrops)}
+                >
+                  Corrigir esta mistura
+                </button>
+              )}
+              <SaveRecipe
+                paints={paints}
+                thinner={thinner}
+                preparation={preparation}
+                primer={
+                  primer ?? (preview === 'primer' ? defaultPrimer : undefined)
+                }
+                active={active}
+                onSaved={() => {
+                  baseline.current = snapshot;
+                  onDirtyChange?.(false);
+                  previousDraft.current = undefined;
+                  onDraftChange?.(undefined);
+                  try {
+                    writeMixDraft();
+                  } catch {
+                    /* A receita já foi salva. */
+                  }
+                }}
+                hex={spectralHex}
+              />
+            </div>
           </section>
           {pair && (
             <section className="tool-surface mix-scale">

@@ -1,7 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Search } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { searchCatalog, type CatalogPaint } from '../domain/color/catalog';
 import { useCatalog } from '../infrastructure/use-catalog';
+import { SearchField } from './search-field';
 
 type PaintChoice = {
   name: string;
@@ -108,17 +109,15 @@ export function CatalogPicker({
       <div id={panelId} hidden={!open} className="catalog-search">
         <label>
           <span className="sr-only">Buscar tinta comercial</span>
-          <span className="catalog-input">
-            <Search size={17} aria-hidden="true" />
-            <input
-              ref={input}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Marca, nome ou código"
-              autoComplete="off"
-              enterKeyHint="search"
-            />
-          </span>
+          <SearchField
+            type="text"
+            inputRef={input}
+            value={query}
+            onChange={setQuery}
+            placeholder="Marca, nome ou código"
+            autoComplete="off"
+            enterKeyHint="search"
+          />
         </label>
         {open && status && <p role="status">{status}</p>}
         {open && retry && (

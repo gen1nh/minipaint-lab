@@ -97,7 +97,14 @@ export default function CelArtwork({
           ))}
         </select>
       </label>
-      <div className="cel-stage">
+      <div
+        className="cel-stage"
+        style={
+          !imageUrl && failed !== choice
+            ? { aspectRatio: current.width / current.height }
+            : undefined
+        }
+      >
         {imageUrl ? (
           <img
             className="cel-artwork-image"

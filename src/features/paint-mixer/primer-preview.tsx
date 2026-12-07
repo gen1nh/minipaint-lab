@@ -91,7 +91,8 @@ export function PrimerPreview({
         Testei esta aplicação na peça
       </label>
       <p className="muted">
-        Simulação com cobertura ilustrativa de 65% por camada.
+        Estimativa visual (65% de cobertura por demão): fundos claros preservam
+        a vibração da cor; fundos escuros exigem mais demãos para cobrir.
       </p>
     </div>
   );

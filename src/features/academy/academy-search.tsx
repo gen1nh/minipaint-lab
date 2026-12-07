@@ -1,3 +1,7 @@
+import {
+  navigateStudio,
+  readStudioHistory,
+} from '../../infrastructure/studio-navigation';
 import Fuse from 'fuse.js/basic';
 import {
   BookOpen,
@@ -5,15 +9,15 @@ import {
   FileText,
   GraduationCap,
   Lightbulb,
-  Search,
-  X,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { academyLibrary, courses } from '../../domain/academy/courses';
 import { projectGroups } from '../../domain/academy/projects';
 import { benchGuides } from '../../domain/academy/workshop';
 import { searchText } from '../../domain/search-text';
-import { thumbnail } from './academy-workshop';
+import { VideoCover } from '../../ui/media-card';
+import { FilterBar } from '../../ui/filter-bar';
+import './academy.css';
 
 const kinds = {
   Curso: GraduationCap,
@@ -31,14 +35,14 @@ const entries = [
       videoId: course.lessons.find((lesson) => lesson.id === course.coverLesson)
         ?.video?.id,
       context: course.description,
-      url: '#academia/cursos/' + course.id,
+      url: '/academia/cursos/' + course.id,
     },
     ...course.lessons.map((lesson) => ({
       title: lesson.title,
       kind: 'Aula' as const,
       videoId: lesson.video?.id,
       context: course.title,
-      url: '#academia/cursos/' + course.id + '/' + lesson.id,
+      url: '/academia/cursos/' + course.id + '/' + lesson.id,
     })),
   ]),
   ...benchGuides.flatMap((guide) =>
@@ -47,7 +51,7 @@ const entries = [
       kind: 'Dica' as const,
       videoId: video.id,
       context: guide.title,
-      url: '#academia/dicas/' + guide.id,
+      url: '/academia/dicas/' + guide.id,
     })),
   ),
   ...projectGroups.flatMap((group) =>
@@ -57,7 +61,7 @@ const entries = [
       videoId: video.id,
       context: group.title,
       url:
-        '#academia/projetos/' +
+        '/academia/projetos/' +
         group.id +
         '?' +
         new URLSearchParams({ q: video.title }),
@@ -81,52 +85,69 @@ const index = new Fuse(entries, {
   ignoreLocation: true,
 });
 
-export function AcademySearch({ onOpen }: { onOpen: (hash: string) => void }) {
+export function AcademySearch({ onOpen }: { onOpen: (path: string) => void }) {
   const [query, setQuery] = useState(
     () => new URLSearchParams(location.search).get('buscar') ?? '',
   );
   const input = useRef<HTMLInputElement>(null);
+  const resultList = useRef<HTMLUListElement>(null);
+  const [kind, setKind] = useState<keyof typeof kinds | ''>('');
+  useEffect(() => {
+    input.current?.focus();
+  }, []);
   const term = searchText(query);
-  const results = term.length >= 2 ? index.search(term, { limit: 12 }) : [];
+  const results =
+    term.length >= 2
+      ? index
+          .search(term)
+          .filter(({ item }) => !kind || item.kind === kind)
+          .slice(0, 16)
+      : [];
 
   function update(value: string) {
     const url = new URL(location.href);
     if (value.trim()) url.searchParams.set('buscar', value);
     else url.searchParams.delete('buscar');
-    history.replaceState(history.state, '', url);
+    navigateStudio(url, readStudioHistory(), true);
     setQuery(value);
   }
 
   return (
-    <section
-      className="tool-surface academy-search-section"
-      aria-label="Busca da Academia"
-    >
-      <div className="academy-project-search">
-        <Search size={20} aria-hidden="true" />
-        <input
-          id="academy-search-input"
-          ref={input}
-          type="search"
-          aria-label="Buscar na Academia"
-          placeholder="Buscar aulas, dicas, projetos e PDFs"
-          value={query}
-          maxLength={120}
-          onChange={(event) => update(event.target.value)}
-        />
-        {query && (
-          <button
-            type="button"
-            aria-label="Limpar busca da Academia"
-            onClick={() => {
-              update('');
-              input.current?.focus();
-            }}
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
-        )}
-      </div>
+    <section className="academy-search-section" aria-label="Busca da Academia">
+      <FilterBar
+        as="div"
+        variant="panel"
+        search={{
+          id: 'academy-search-input',
+          inputRef: input,
+          ariaLabel: 'Buscar na Academia',
+          placeholder: 'Buscar aulas, dicas, projetos e PDFs',
+          value: query,
+          maxLength: 120,
+          onChange: update,
+          onClear: () => update(''),
+          clearLabel: 'Limpar busca da Academia',
+          onKeyDown: (event) => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing)
+              resultList.current?.querySelector('a')?.focus();
+          },
+        }}
+        selects={[
+          {
+            label: 'Tipo de conteúdo',
+            value: kind,
+            emptyLabel: 'Todos os tipos',
+            options: Object.keys(kinds),
+            onChange: (value) => setKind(value as typeof kind),
+          },
+        ]}
+      />
+      {term.length < 2 && (
+        <p>
+          Digite pelo menos duas letras. Experimente “primer”, “aerógrafo” ou
+          “Goku”.
+        </p>
+      )}
       {term.length >= 2 && (
         <>
           <p role="status">
@@ -134,7 +155,7 @@ export function AcademySearch({ onOpen }: { onOpen: (hash: string) => void }) {
               ? results.length + ' resultados'
               : 'Nenhum resultado na Academia.'}
           </p>
-          <ul className="academy-search-results">
+          <ul className="academy-search-results" ref={resultList}>
             {results.map(({ item }) => {
               const Icon = kinds[item.kind];
               return (
@@ -161,12 +182,7 @@ export function AcademySearch({ onOpen }: { onOpen: (hash: string) => void }) {
                       data-kind={item.kind}
                     >
                       {item.videoId ? (
-                        <img
-                          src={thumbnail(item.videoId)}
-                          alt=""
-                          loading="lazy"
-                          decoding="async"
-                        />
+                        <VideoCover id={item.videoId} />
                       ) : (
                         <Icon size={22} aria-hidden="true" />
                       )}

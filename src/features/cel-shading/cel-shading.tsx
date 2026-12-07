@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { celPalette } from '../../domain/color/cel-palette';
 import { CatalogPicker } from '../../ui/catalog-picker';
@@ -9,7 +9,7 @@ import {
   type Region,
   type RegionPalettes,
 } from './artwork-colors';
-const CelArtwork = lazy(() => import('./cel-artwork'));
+import CelArtwork from './cel-artwork';
 import { StudioHeading } from '../../ui/studio-heading';
 
 type RegionSettings = {
@@ -20,7 +20,11 @@ type RegionSettings = {
 
 const defaultSettings: RegionSettings = { contrast: 0.8, temperature: 0 };
 
-export function CelShading({ onFind }: { onFind: (hex: string) => void }) {
+export function CelShading({
+  onFind,
+}: {
+  onFind: (hex: string, context: string, trigger: string) => void;
+}) {
   const [choice, setChoice] = useState<ArtworkChoice>('kid');
   const [region, setRegion] = useState<Region>('clothes');
   const [settings, setSettings] = useState<
@@ -173,30 +177,29 @@ export function CelShading({ onFind }: { onFind: (hex: string) => void }) {
           aria-label="Prévia da pintura"
         >
           <h2>Prévia da pintura</h2>
-          <Suspense
-            fallback={
-              <p className="cel-stage cel-artwork-loading" role="status">
-                Carregando ilustração…
-              </p>
-            }
-          >
-            <CelArtwork
-              choice={choice}
-              onChoose={setChoice}
-              palettes={palettes}
-            />
-          </Suspense>
+          <CelArtwork
+            choice={choice}
+            onChoose={setChoice}
+            palettes={palettes}
+          />
         </section>
         {activeHasPalette && (
           <section className="tool-surface cel-tones">
             <h2>Da sombra ao brilho · {active.label}</h2>
             <ul className="swatch-grid cel-palette">
-              {palette.map(({ role, hex }) => (
+              {palette.map(({ role, hex }, index) => (
                 <li key={role}>
                   <button
                     className="swatch-action"
                     aria-label={`${role}, ${hex}. Buscar tinta`}
-                    onClick={() => onFind(hex)}
+                    id={`cel-tone-${index}`}
+                    onClick={(event) =>
+                      onFind(
+                        hex,
+                        `${role} · ${active.label}`,
+                        event.currentTarget.id,
+                      )
+                    }
                   >
                     <span
                       className="swatch-block"

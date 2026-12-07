@@ -15,8 +15,10 @@
     "test:lighthouse": "lhci autorun"
   },
   "dependencies": {
+    "embla-carousel-react": "8.6.0",
     "fuse.js": "7.5.0",
     "lucide-react": "^0.468.0",
+    "motion": "14.14.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-image-crop": "11.1.2",

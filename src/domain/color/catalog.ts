@@ -1,4 +1,5 @@
-import { searchText } from '../search-text';
+import { isHexColor } from './hex-color';
+import { searchTerms, searchText } from '../search-text';
 
 export type CatalogPaint = {
   brand: string;
@@ -20,15 +21,14 @@ export function parseCatalog(data: unknown): CatalogPaint[] {
       typeof name !== 'string' ||
       typeof code !== 'string' ||
       typeof range !== 'string' ||
-      typeof hex !== 'string' ||
-      !/^#[0-9a-f]{6}$/i.test(hex)
+      !isHexColor(hex)
     )
       throw new Error('Invalid paint');
     return { brand, name, code: code === 'null' ? '' : code, range, hex };
   });
 }
 export function searchCatalog(paints: CatalogPaint[], query: string) {
-  const terms = searchText(query).split(/\s+/);
+  const terms = searchTerms(query);
   const matches: CatalogPaint[] = [];
   for (const paint of paints) {
     const keywords = searchText(

@@ -1,4 +1,12 @@
+import {
+  navigateStudio,
+  readStudioHistory,
+  readStudioPath,
+  onStudioBack,
+} from '../../infrastructure/studio-navigation';
 import Fuse from 'fuse.js/basic';
+import { VideoCover, youtubeWatchUrl } from '../../ui/media-card';
+import { FilterBar } from '../../ui/filter-bar';
 import {
   ArrowUpRight,
   Brush,
@@ -7,17 +15,15 @@ import {
   LayoutGrid,
   Palette,
   Play,
-  Search,
   Shield,
   SprayCan,
   Sun,
   Wrench,
-  X,
   type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { MaterialRoadmap } from './material-roadmap';
-import { searchText } from '../../domain/search-text';
+import { searchTerms, searchText } from '../../domain/search-text';
 import { courses } from '../../domain/academy/courses';
 import { projectGroups } from '../../domain/academy/projects';
 import {
@@ -25,10 +31,6 @@ import {
   kitVideos,
   practiceVideoIds,
 } from '../../domain/academy/workshop';
-
-export function thumbnail(id: string) {
-  return 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg';
-}
 
 const compact = new Intl.NumberFormat('pt-BR', {
   notation: 'compact',
@@ -44,19 +46,20 @@ type MediaVideo = {
   likes?: number;
   originalTitle?: string;
   level?: string;
+  originalUrl?: string;
 };
 
 function VideoLink({ video }: { video: MediaVideo }) {
   return (
     <a
       className="academy-workshop-video"
-      href={'https://www.youtube.com/watch?v=' + video.id}
+      href={video.originalUrl ?? youtubeWatchUrl(video.id)}
       target="_blank"
       rel="noreferrer"
       title={video.originalTitle}
     >
       <span className="academy-workshop-cover">
-        <img src={thumbnail(video.id)} loading="lazy" decoding="async" alt="" />
+        <VideoCover id={video.id} />
         <Play size={18} aria-hidden="true" />
       </span>
       <span className="academy-workshop-caption">
@@ -103,7 +106,7 @@ const tipIcons: Record<string, LucideIcon> = {
 };
 
 function readTipTopic() {
-  const slug = (location.hash || location.pathname).split('/')[2];
+  const slug = readStudioPath().split('?')[0]?.split('/')[2];
   return slug === 'todos' || benchGuides.some((item) => item.id === slug)
     ? slug
     : benchGuides[0]!.id;
@@ -113,8 +116,7 @@ export function BenchGuides() {
   const [topic, setTopic] = useState(readTipTopic);
   useEffect(() => {
     const restore = () => setTopic(readTipTopic());
-    window.addEventListener('popstate', restore);
-    return () => window.removeEventListener('popstate', restore);
+    return onStudioBack(restore);
   }, []);
   const guides = benchGuides.filter(
     (guide) => topic === 'todos' || guide.id === topic,
@@ -122,34 +124,28 @@ export function BenchGuides() {
 
   return (
     <div className="academy-workshop-groups">
-      <div
-        className="academy-guide-filters"
+      <FilterBar
+        as="div"
+        variant="panel"
         role="group"
-        aria-label="Assuntos de dicas"
-      >
-        {[...benchGuides, { id: 'todos', title: 'Todos' }].map((guide) => {
-          const Icon = tipIcons[guide.id] ?? LayoutGrid;
-          return (
-            <button
-              className="tool-secondary"
-              type="button"
-              key={guide.id}
-              aria-pressed={topic === guide.id}
-              onClick={() => {
-                history.replaceState(
-                  history.state,
-                  '',
-                  '/#academia/dicas/' + guide.id,
-                );
-                setTopic(guide.id);
-              }}
-            >
-              <Icon size={16} aria-hidden="true" />
-              {guide.title}
-            </button>
-          );
-        })}
-      </div>
+        ariaLabel="Assuntos de dicas"
+        pills={[...benchGuides, { id: 'todos', title: 'Todos' }].map(
+          (guide) => ({
+            id: guide.id,
+            label: guide.title,
+            icon: tipIcons[guide.id] ?? LayoutGrid,
+            pressed: topic === guide.id,
+            onSelect: () => {
+              navigateStudio(
+                '/academia/dicas/' + guide.id,
+                readStudioHistory(),
+                true,
+              );
+              setTopic(guide.id);
+            },
+          }),
+        )}
+      />
       {guides.map((guide) => (
         <section key={guide.id}>
           <h3>{guide.title}</h3>
@@ -190,19 +186,6 @@ export const workshopSections = {
 
 export type WorkshopSection = keyof typeof workshopSections;
 
-const projectTechniques: Record<string, string> = {
-  ayxS80rHE7s: 'contorno anime luz de recorte',
-  BG7vyv0xUno: 'contorno anime luz sombra chapada',
-  wEua0gUq44k: 'contorno anime luz sombra chapada',
-  '1iMb1gCxc00': 'pele realista rosto soldado',
-  fLIEZbfhXi4: 'pele realista rosto',
-  oRvikeWukl8: 'pele realista rosto',
-  v5sFX7vAoNM: 'luz sombra contraste',
-  VjUy1T7t6Hg: 'aerógrafo pele realista',
-  g98JQIuq7pM: 'óleo transições',
-  M4UI3hYkI0M: 'desgaste envelhecimento',
-};
-
 const projectSearchEntries = projectGroups.flatMap(({ videos }) =>
   videos.map((video) => ({
     id: video.id,
@@ -211,7 +194,7 @@ const projectSearchEntries = projectGroups.flatMap(({ videos }) =>
         video.title,
         video.creator,
         video.originalTitle,
-        projectTechniques[video.id] ?? '',
+        video.technique ?? '',
       ].join(' '),
     ),
   })),
@@ -224,15 +207,11 @@ const projectSearch = new Fuse(projectSearchEntries, {
 });
 
 function readProjectFilters() {
-  const [fragment, fragmentQuery] = location.hash.split('?');
+  const [, fragmentQuery] = location.hash.split('?');
   const search = new URLSearchParams(fragmentQuery ?? location.search);
-  const slug = (fragment || location.pathname).split('/')[2];
+  const slug = readStudioPath().split('?')[0]?.split('/')[2];
   return {
-    groupId:
-      slug === 'todos'
-        ? slug
-        : (projectGroups.find((item) => item.id === slug)?.id ??
-          projectGroups[0]!.id),
+    groupId: projectGroups.find((item) => item.id === slug)?.id ?? 'todos',
     sortByLikes: search.get('ordem') === 'curtidas',
     query: search.get('q') ?? '',
     portuguese: search.get('idioma') === 'pt',
@@ -268,26 +247,23 @@ function Projects() {
     if (next.sortByLikes) params.set('ordem', 'curtidas');
     if (next.portuguese) params.set('idioma', 'pt');
     const suffix = params.size ? '?' + params.toString() : '';
-    history.replaceState(
-      history.state,
-      '',
-      '/#academia/projetos/' + next.groupId + suffix,
+    navigateStudio(
+      '/academia/projetos/' + next.groupId + suffix,
+      readStudioHistory(),
+      true,
     );
     setFilters(next);
   }
-  const matches = searchText(query)
-    .split(/\s+/)
-    .filter(Boolean)
-    .map(
-      (term) =>
-        new Set(
-          term.length >= 4
-            ? projectSearch.search(term).map(({ item }) => item.id)
-            : projectSearchEntries
-                .filter(({ text }) => text.includes(term))
-                .map(({ id }) => id),
-        ),
-    );
+  const matches = searchTerms(query).map(
+    (term) =>
+      new Set(
+        term.length >= 4
+          ? projectSearch.search(term).map(({ item }) => item.id)
+          : projectSearchEntries
+              .filter(({ text }) => text.includes(term))
+              .map(({ id }) => id),
+      ),
+  );
   const videos = (group?.videos ?? projectGroups.flatMap((item) => item.videos))
     .filter(
       (video) =>
@@ -303,82 +279,59 @@ function Projects() {
     });
   return (
     <div className="academy-workshop-groups">
-      <div className="academy-project-toolbar">
-        <div
-          className="academy-project-filters"
-          role="group"
-          aria-label="Estilo do projeto"
-        >
-          {[...projectGroups, { id: 'todos', title: 'Todos' }].map((item) => (
-            <button
-              type="button"
-              key={item.id}
-              className="tool-secondary"
-              aria-pressed={item.id === groupId}
-              onClick={() => updateFilters({ groupId: item.id })}
-            >
-              {item.title}
-            </button>
-          ))}
-        </div>
-        <label className="academy-project-sort">
-          Ordenar por
-          <select
-            value={sortByLikes ? 'likes' : 'views'}
-            onChange={(event) =>
-              updateFilters({ sortByLikes: event.target.value === 'likes' })
-            }
-          >
-            <option value="views">Mais vistos</option>
-            <option value="likes">Mais curtidos</option>
-          </select>
-        </label>
-      </div>
-      <div className="academy-project-controls">
-        <div className="academy-project-search">
-          <Search size={20} aria-hidden="true" />
-          <input
-            type="search"
-            aria-label="Buscar projetos"
-            ref={searchInput}
-            placeholder="Buscar personagem, técnica ou criador"
-            value={query}
-            onChange={(event) => {
-              const next = event.target.value;
-              updateFilters({
-                query: next,
-                groupId: !query.trim() && next.trim() ? 'todos' : groupId,
-              });
-            }}
-          />
-          {query && (
-            <button
-              type="button"
-              aria-label="Limpar busca"
-              onClick={() => {
-                updateFilters({ query: '' });
+      <FilterBar
+        variant="panel"
+        ariaLabel="Filtros de projetos"
+        search={{
+          inputRef: searchInput,
+          ariaLabel: 'Buscar projetos',
+          placeholder: 'Buscar personagem, técnica ou criador',
+          value: query,
+          onChange: (next) => updateFilters({ query: next }),
+          onClear: () => updateFilters({ query: '' }),
+        }}
+        selects={[
+          {
+            label: 'Ordenar por',
+            value: sortByLikes ? 'likes' : 'views',
+            options: [
+              { value: 'views', label: 'Mais vistos' },
+              { value: 'likes', label: 'Mais curtidos' },
+            ],
+            onChange: (value) =>
+              updateFilters({ sortByLikes: value === 'likes' }),
+          },
+        ]}
+        toggles={[
+          {
+            label: 'Em português',
+            checked: portuguese,
+            onChange: (checked) => updateFilters({ portuguese: checked }),
+          },
+        ]}
+        pillsLabel="Estilo do projeto"
+        pills={[{ id: 'todos', title: 'Todos' }, ...projectGroups].map(
+          (item) => ({
+            id: item.id,
+            label: item.title,
+            pressed: item.id === groupId,
+            onSelect: () => updateFilters({ groupId: item.id }),
+          }),
+        )}
+        onReset={
+          group || query || portuguese || sortByLikes
+            ? () => {
+                updateFilters({
+                  groupId: 'todos',
+                  query: '',
+                  portuguese: false,
+                  sortByLikes: false,
+                });
                 searchInput.current?.focus();
-              }}
-            >
-              <X size={18} aria-hidden="true" />
-            </button>
-          )}
-        </div>
-        <label className="inline-check">
-          <input
-            type="checkbox"
-            checked={portuguese}
-            onChange={(event) => {
-              const checked = event.target.checked;
-              updateFilters({
-                portuguese: checked,
-                groupId: checked ? 'todos' : groupId,
-              });
-            }}
-          />{' '}
-          Em português
-        </label>
-      </div>
+              }
+            : undefined
+        }
+      />
       <div className="academy-project-results-bar">
         <p aria-live="polite" className="academy-project-count">
           {group?.title ?? 'Todos os estilos'} · {videos.length}{' '}
@@ -395,14 +348,7 @@ function Projects() {
         </a>
       </div>
       {videos.length ? (
-        <VideoGrid
-          videos={videos.map((video) => ({
-            ...video,
-            level: /\b(beginner|iniciantes?)\b/i.test(video.originalTitle)
-              ? 'Iniciante'
-              : undefined,
-          }))}
-        />
+        <VideoGrid videos={videos} />
       ) : (
         <p>Nenhum vídeo encontrado na seleção.</p>
       )}

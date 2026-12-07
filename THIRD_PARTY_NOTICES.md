@@ -7,9 +7,12 @@ Ronald van Wijnen © 2025, MIT. https://github.com/rvanwijnen/spectral.js — de
 ## Miniature Paints
 Commercial paint swatches imported from https://github.com/Arcturus5404/miniature-paints (Copyright 2022 Rick Fleuren, MIT). Full license: licenses/miniature-paints.txt. Each brand JSON records its original URL and blob SHA. Swatches are digital approximations, not certified measurements. Manufacturer names identify products, not endorsement.
 
-## Instrument Sans
+O orçamento reutiliza esse catálogo de tintas. Os demais insumos de referência usam nomes e tamanhos de embalagem publicados por [Anycubic](https://store.anycubic.com/products/standard-resin-v2), [Polymaker](https://eu-wholesale.polymaker.com/products/panchroma-matte), [Acrilex](https://acrilex.com.br/produto/primer-para-metais-pet-e-vidro/) e [The Army Painter](https://thearmypainter.com/collections/warpaints-air).
 
-Instrument Sans Project Authors © 2022. The variable Latin WOFF2 is from the [Google Fonts distribution](https://fonts.google.com/specimen/Instrument+Sans). The [SIL Open Font License 1.1 notice](public/fonts/instrument-sans-OFL.txt) ships with the font.
+## Instrument Sans, Instrument Serif e JetBrains Mono
+
+- **Instrument Sans** (Instrument Sans Project Authors © 2022) e **Instrument Serif** (Rodrigo Fuenzalida & Instrument): WOFF2 locais em `public/fonts/` sob [SIL Open Font License 1.1](public/fonts/instrument-sans-OFL.txt) e [aviso da serif](public/fonts/instrument-serif-OFL.txt).
+- **JetBrains Mono** (JetBrains s.r.o.): WOFF2 local em `public/fonts/jetbrains-mono.woff2` sob [SIL Open Font License 1.1](public/fonts/jetbrains-mono-OFL.txt), usada para códigos hexadecimais, índices e valores tabulares.
 
 ## Wikipe-tan
 
@@ -26,3 +29,34 @@ Fuse.js 7.5.0, Kiro Risk and contributors, under Apache-2.0. Used for typo-toler
 - React Image Crop 11.1.2, Dominic Tobias, ISC. [Projeto](https://github.com/dominictobias/react-image-crop) · [Licença](licenses/react-image-crop.txt).
 - axe-core 4.14.1, Deque Systems, MPL-2.0. Dependência de desenvolvimento. [Projeto](https://github.com/dequelabs/axe-core) · [Licença](licenses/axe-core.txt) · [Avisos incluídos](licenses/axe-core-third-party.txt).
 - Lighthouse CI 0.16.1, Google LLC e colaboradores, Apache-2.0. Dependência de desenvolvimento. [Projeto](https://github.com/GoogleChrome/lighthouse-ci) · [Licença](licenses/lighthouse-ci.txt).
+
+## Movimento e galeria
+- Motion 14.14.0 e pacotes da mesma distribuição, Motion B.V., MIT. Usado para a entrada do título, interações da galeria e parallax com suporte à preferência por movimento reduzido. [Projeto](https://github.com/motiondivision/motion) · [Licença](licenses/motion.txt).
+- Embla Carousel React 8.6.0, David Jerleke, MIT. Usado para gestos de arrastar e navegação na galeria. [Projeto](https://github.com/davidjerleke/embla-carousel) · [Licença](licenses/embla-carousel.txt).
+
+## Fotografia da bancada
+- [Painting Miniatures](https://commons.wikimedia.org/wiki/File:Painting_Miniatures.jpg), Plexi83, 12 de abril de 2023, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). A cópia local em public/artwork/bancada-plexi83.webp foi redimensionada e convertida para WebP sob a mesma licença. O enquadramento na abertura é feito por CSS.
+
+## Vídeos na galeria
+- [Batman com aerógrafo](https://www.youtube.com/watch?v=VjUy1T7t6Hg), Print&Paint Studio. Espanhol, aerógrafo, intermediário. Incorporação oficial sob demanda e link para o canal do autor. Conferido em 28 de novembro de 2026.
+- [Goku em cel shading](https://www.youtube.com/watch?v=wEua0gUq44k), Pintando Miniaturas. Português, cel shading, intermediário. Incorporação oficial sob demanda e link para o canal do autor. Conferido em 28 de novembro de 2026.
+- [Pincel seco com Acrilex e Decorfix](https://www.youtube.com/watch?v=lhIJQlVcwsc), Pintando Miniaturas. Português, pincel seco, iniciante. Incorporação oficial sob demanda e link para o canal do autor. Conferido em 28 de novembro de 2026.
+- [Primeira miniatura de Warhammer](https://www.youtube.com/watch?v=rz76A0Jpp7E), Duncan Rhodes Painting Academy. Inglês, pincel, iniciante.
+- [Primeiros passos com aerógrafo](https://www.youtube.com/watch?v=JQiF1a0MG4U), Pintando Miniaturas. Português, aerógrafo, iniciante.
+- [Gundam Assemble em cel shading](https://www.youtube.com/watch?v=BG7vyv0xUno), Erik Swinson. Inglês, cel shading, intermediário.
+
+Os três vídeos adicionais foram verificados no YouTube em 28 de novembro de 2026. A galeria usa as capas oficiais e incorpora os vídeos sob demanda.
+
+## Aulas adicionadas em cursos (verificadas via YouTube em 6 de dezembro de 2026)
+- [5 Beginner Mistakes RUINING Your Miniature Painting (and how to fix them)](https://www.youtube.com/watch?v=DKIPS5N5f0E), Lyla Mev - The Mini Witch (Inglês, iniciante).
+- [Como pintar miniaturas de RPG - Luz, sombra e verniz](https://www.youtube.com/watch?v=rVDOMVnJdd0), Tenda Arcana RPG (Português, intermediário).
+- [DICA DA FORJA - POR QUE USAR O ZENITAL](https://www.youtube.com/watch?v=6PgGh6MxPSg), FORJA PINTADA (Português, intermediário).
+- [SLAPCHOP Explicado: Por Que É a Técnica Mais Rápida](https://www.youtube.com/watch?v=BgipUZi2VdI), Pintando Miniaturas (Português, iniciante).
+- [How to Paint Better Looking Steel - Hobby Cheating 293](https://www.youtube.com/watch?v=GdPeJ367b6g), Vince Venturella (Inglês, intermediário).
+- [Ultimate Guide to Non Metallic Metal - HC 493](https://www.youtube.com/watch?v=fCKkKrWafZM), Vince Venturella (Inglês, avançado).
+- [Tutorial Básico: Efeito de Metal Dourado (Metal não metálico ou NMM)](https://www.youtube.com/watch?v=f9InRPE2gFk), Pintando Miniaturas (Português, intermediário).
+- [Como pintar efeitos de luz - OSL](https://www.youtube.com/watch?v=OxVBsBpFOjw), Pintando Miniaturas (Português, avançado).
+
+As oito capas em `public/artwork/academia/` e `public/artwork/laboratorio/` foram criadas para o Pincel Guia mantendo a mesma direção de estúdio fotográfico escuro (`#0b0b0c` fosco, creme `#f3efe6` e vermelhão `#ff6b4a`, luz suave direcional e recorte limpo sem texto). Na Academia, os temas representam fielmente cada módulo: mãos pintando cavaleiro na bancada (`cursos.webp`), busto acabado frente a peças em resina crua (`projetos.webp`), kit mínimo com primer, pincéis, alicate e godê (`materiais.webp`) e pote d'água com diluições em placa de ardósia (`dicas.webp`). No Laboratório, representam mistura com espátula em paleta úmida (`mistura.webp`), leque de amostras com lupa e conta-gotas (`cores.webp`), busto encapuzado em cel shading (`cel-shading.webp`) e trio de bustos concluídos com azulejos de receita (`atelie.webp`). Todas foram exportadas em WebP de 896 × 504. As miniaturas de cada aula continuam ligadas ao vídeo original.
+
+O orçamento também usa os tamanhos publicados para [Resina Elegoo ABS-Like V3.0](https://us.elegoo.com/products/elegoo-abs-like-resin-v-3-0) e [Verniz Acrílico Fosco Acrilex](https://acrilex.com.br/produto/verniz-acrilico-fosco/).
