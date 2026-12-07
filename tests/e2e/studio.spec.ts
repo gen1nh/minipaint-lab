@@ -21,6 +21,15 @@ test('adds a paint from the catalog and changes its quantity', async ({
   await expect(
     third.getByRole('textbox', { name: 'Quantidade de gotas da tinta 3' }),
   ).toHaveValue('2');
+  const end = page.getByLabel('Tinta final da escala');
+  const option = end.getByRole('option', { name: /Amarelo Ouro/ });
+  await end.selectOption({ label: await option.innerText() });
+  await expect(
+    page
+      .getByRole('list', { name: /Escala de .* até Amarelo Ouro/ })
+      .getByRole('button'),
+  ).toHaveCount(9);
+  await expect(page.getByRole('slider', { name: /proporção/i })).toHaveCount(0);
 });
 
 test('selects a commercial paint', async ({ page }) => {
@@ -210,6 +219,9 @@ test('budget searches and confirms a material in place before creating a PDF', a
     /30,00/,
     /10,00/,
   ]);
+  await page
+    .getByRole('button', { name: /Salvar Resina Anycubic.* como preset/ })
+    .click();
   await page.getByRole('button', { name: 'Preparar proposta' }).click();
   await expect(
     page.getByRole('heading', { name: 'Dados para o cliente' }),
@@ -235,6 +247,23 @@ test('budget searches and confirms a material in place before creating a PDF', a
   await page.emulateMedia({ media: 'print' });
   await expect(preview).toBeVisible();
   await expect(exportButton).toBeHidden();
+  await page.emulateMedia({ media: 'screen' });
+  await page.reload();
+  await expect(page.getByText('O lote está sem insumos.')).toBeVisible();
+  await expect(page.getByLabel('Peças aproveitáveis')).toHaveValue('1');
+  await page.getByRole('button', { name: 'Proposta ao cliente' }).click();
+  await expect(preview.getByRole('cell', { name: /30,00/ })).toBeVisible();
+  await expect(
+    preview.getByRole('cell', { name: '3', exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Custos e preço' }).click();
+  const presets = page.getByLabel('Insumos salvos');
+  const resin = presets.getByRole('option', { name: /Resina Anycubic/ });
+  await presets.selectOption({ label: await resin.innerText() });
+  await page.getByRole('button', { name: 'Usar no lote' }).click();
+  await expect(
+    page.getByRole('group', { name: /Resina Anycubic/ }),
+  ).toBeVisible();
 });
 
 test('budget keeps concurrent edits and uses consistent units and cent rounding', async ({
@@ -1265,4 +1294,25 @@ test('atelier reports duplicate imports and keeps both selected recipes', async 
   await options.nth(2).check();
   await expect(options.nth(1)).toBeChecked();
   await expect(options.nth(2)).toBeChecked();
+});
+
+test('material roadmap keeps stage and starter kit checklists after reload', async ({
+  page,
+}) => {
+  await page.goto('/academia/materiais/preparo');
+  const guide = page.getByRole('checkbox', {
+    name: /Identificar o material da miniatura/,
+  });
+  await guide.check();
+  await page.reload();
+  await expect(guide).toBeChecked();
+  await guide.uncheck();
+  await page.reload();
+  await expect(guide).not.toBeChecked();
+
+  await page.goto('/academia/materiais/preparo?painel=kit');
+  const kitItem = page.getByRole('checkbox', { name: /pincel redondo/ });
+  await kitItem.check();
+  await page.reload();
+  await expect(kitItem).toBeChecked();
 });

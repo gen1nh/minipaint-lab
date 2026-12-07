@@ -103,6 +103,16 @@
 .mix-scale h2 {
   font-size: 0.9rem;
 }
+.mix-scale-paints {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-inline);
+  margin-block: var(--space-inline);
+}
+.mix-scale-paints select {
+  min-width: 0;
+  width: 100%;
+}
 .mix-scale > p {
   font-size: 0.8rem;
   margin-block: 3px 8px;

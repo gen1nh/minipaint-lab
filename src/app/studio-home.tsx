@@ -361,7 +361,6 @@ export function StudioHome({
               <button
                 key={item}
                 type="button"
-                className="tool-secondary"
                 aria-pressed={temp === item}
                 onClick={() => setTemp(item)}
               >
@@ -382,7 +381,7 @@ export function StudioHome({
             Abrir Cel shading <ArrowUpRight size={17} aria-hidden="true" />
           </button>
         </div>
-        <div className="home-split-media">
+        <div className="home-split-media" data-temperature={temp}>
           <CoverImage
             src="/artwork/laboratorio/cel-shading.webp"
             loading="eager"

@@ -148,10 +148,18 @@ export function Mixer({
     notify,
   ]);
   const paintDrops = result.paint;
+  const [scaleStartId, setScaleStartId] = useState<number>();
+  const [scaleEndId, setScaleEndId] = useState<number>();
+  const scaleStart = paints.find(({ id }) => id === scaleStartId) ?? paints[0];
+  const scaleEnd =
+    paints.find(({ id }) => id === scaleEndId && id !== scaleStart?.id) ??
+    paints.find(({ id }) => id !== scaleStart?.id);
   const pair =
     paints.length === 2 && paints[0] && paints[1]
       ? ([paints[0], paints[1]] as const)
-      : null;
+      : scaleStart && scaleEnd
+        ? ([scaleStart, scaleEnd] as const)
+        : null;
   const [preview, setPreview] = useState<'mix' | 'primer'>('mix');
   const previewId = useId();
   const [selectedStep, setSelectedStep] = useState<number | null>(null);
@@ -375,29 +383,32 @@ export function Mixer({
                     />
                   ))}
                 </div>
-                {pair && result.paint > 2 && result.paint < 20000 && (
-                  <label className="mix-ratio">
-                    <span>
-                      Proporção da mistura{' '}
-                      <strong>
-                        {pair[0].drops} : {pair[1].drops}
-                      </strong>
-                    </span>
-                    <input
-                      type="range"
-                      min={Math.max(1, result.paint - 10000)}
-                      max={Math.min(10000, result.paint - 1)}
-                      value={pair[1].drops}
-                      onChange={(event) => {
-                        const secondDrops = Number(event.target.value);
-                        setPaints([
-                          { ...pair[0], drops: result.paint - secondDrops },
-                          { ...pair[1], drops: secondDrops },
-                        ]);
-                      }}
-                    />
-                  </label>
-                )}
+                {paints.length === 2 &&
+                  pair &&
+                  result.paint > 2 &&
+                  result.paint < 20000 && (
+                    <label className="mix-ratio">
+                      <span>
+                        Proporção da mistura{' '}
+                        <strong>
+                          {pair[0].drops} : {pair[1].drops}
+                        </strong>
+                      </span>
+                      <input
+                        type="range"
+                        min={Math.max(1, result.paint - 10000)}
+                        max={Math.min(10000, result.paint - 1)}
+                        value={pair[1].drops}
+                        onChange={(event) => {
+                          const secondDrops = Number(event.target.value);
+                          setPaints([
+                            { ...pair[0], drops: result.paint - secondDrops },
+                            { ...pair[1], drops: secondDrops },
+                          ]);
+                        }}
+                      />
+                    </label>
+                  )}
                 <dl className="mix-drop-summary" aria-label="Gotas da mistura">
                   <div>
                     <dt>
@@ -469,6 +480,45 @@ export function Mixer({
           {pair && (
             <section className="tool-surface mix-scale">
               <h2>Escala entre as tintas</h2>
+              {paints.length > 2 && (
+                <div className="mix-scale-paints">
+                  <label>
+                    Tinta inicial da escala
+                    <select
+                      value={pair[0].id}
+                      onChange={(event) => {
+                        setScaleStartId(Number(event.target.value));
+                        setScaleEndId(pair[1].id);
+                      }}
+                    >
+                      {paints
+                        .filter(({ id }) => id !== pair[1].id)
+                        .map((paint) => (
+                          <option key={paint.id} value={paint.id}>
+                            {paint.name}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  <label>
+                    Tinta final da escala
+                    <select
+                      value={pair[1].id}
+                      onChange={(event) =>
+                        setScaleEndId(Number(event.target.value))
+                      }
+                    >
+                      {paints
+                        .filter(({ id }) => id !== pair[0].id)
+                        .map((paint) => (
+                          <option key={paint.id} value={paint.id}>
+                            {paint.name}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                </div>
+              )}
               <p>Toque numa cor para ver as proporções.</p>
               <ol aria-label={`Escala de ${pair[0].name} até ${pair[1].name}`}>
                 {samples.map(({ hex }, step) => (

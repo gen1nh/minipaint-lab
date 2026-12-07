@@ -21,6 +21,7 @@ import {
   ShoppingBag,
   SprayCan,
   Sun,
+  Youtube,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { materialRoadmap } from '../../domain/academy/material-roadmap';
@@ -45,6 +46,21 @@ const starterChecklist = [
   'Copo com água, papel absorvente e pires liso (ou paleta úmida)',
   'Suporte improvisado (tampa de garrafa + fita dupla face ou massa)',
 ] as const;
+
+const checklistKey = 'minipaint:material-roadmap-checklist:v1';
+
+function readChecklist(): string[] {
+  try {
+    const saved: unknown = JSON.parse(
+      localStorage.getItem(checklistKey) ?? '[]',
+    );
+    return Array.isArray(saved)
+      ? saved.filter((key): key is string => typeof key === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
 
 type Panel = (typeof panels)[number]['id'];
 type Material = (typeof materialRoadmap)[number]['materials'][number];
@@ -88,9 +104,8 @@ export function MaterialRoadmap({
   children: ReactNode;
 }) {
   const [{ index, panel }, setRoute] = useState(readRoadmap);
-  const [checkedSteps, setCheckedSteps] = useState<Record<string, boolean>>({});
+  const [checks, setChecks] = useState(readChecklist);
   const [labChoice, setLabChoice] = useState<Record<string, string>>({});
-  const [kitChecks, setKitChecks] = useState<Record<string, boolean>>({});
   const [playingVideo, setPlayingVideo] = useState<string>();
   const stage = materialRoadmap[index]!;
   const next = materialRoadmap[index + 1];
@@ -102,7 +117,7 @@ export function MaterialRoadmap({
       (option) => option.id === labChoice[stage.id],
     ) ?? stage.lab.options[0]!;
   const completedCount = stage.guides.filter(
-    (guide) => checkedSteps[`${stage.id}:${guide.title}`],
+    (guide) => checks.includes(`${stage.id}:${guide.title}`),
   ).length;
 
   useEffect(() => {
@@ -121,9 +136,28 @@ export function MaterialRoadmap({
     );
   }
 
-  function toggleGuide(key: string) {
-    setCheckedSteps((current) => ({ ...current, [key]: !current[key] }));
+  function toggleCheck(key: string, checked: boolean) {
+    const update = (current: string[]) =>
+      checked
+        ? [...new Set([...current, key])]
+        : current.filter((item) => item !== key);
+    try {
+      const next = update(readChecklist());
+      localStorage.setItem(checklistKey, JSON.stringify(next));
+      setChecks(next);
+    } catch {
+      setChecks(update);
+    }
   }
+
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key === checklistKey || event.key === null)
+        setChecks(readChecklist());
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
 
   return (
     <div className="academy-material-roadmap">
@@ -237,8 +271,8 @@ export function MaterialRoadmap({
                     target="_blank"
                     rel="noreferrer"
                   >
-                    Abrir vídeo original no YouTube{' '}
-                    <ArrowUpRight size={14} aria-hidden="true" />
+                    <Youtube size={16} aria-hidden="true" /> Abrir vídeo
+                    original no YouTube
                   </a>
                 </div>
               </div>
@@ -290,7 +324,7 @@ export function MaterialRoadmap({
             <ul className="academy-didactic-list">
               {stage.guides.map((guide) => {
                 const key = `${stage.id}:${guide.title}`;
-                const done = Boolean(checkedSteps[key]);
+                const done = checks.includes(key);
                 return (
                   <li
                     key={guide.title}
@@ -304,7 +338,9 @@ export function MaterialRoadmap({
                       <input
                         type="checkbox"
                         checked={done}
-                        onChange={() => toggleGuide(key)}
+                        onChange={(event) =>
+                          toggleCheck(key, event.target.checked)
+                        }
                       />
                       <strong>{guide.title}</strong>
                     </label>
@@ -443,12 +479,9 @@ export function MaterialRoadmap({
                     <label className="inline-check">
                       <input
                         type="checkbox"
-                        checked={Boolean(kitChecks[entry])}
-                        onChange={() =>
-                          setKitChecks((current) => ({
-                            ...current,
-                            [entry]: !current[entry],
-                          }))
+                        checked={checks.includes(`kit:${entry}`)}
+                        onChange={(event) =>
+                          toggleCheck(`kit:${entry}`, event.target.checked)
                         }
                       />
                       <span>{entry}</span>
