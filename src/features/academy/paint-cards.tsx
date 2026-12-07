@@ -105,11 +105,7 @@ export function PaintCards({
                   .join(' · ');
                 return (
                   <li key={role}>
-                    <button
-                      type="button"
-                      onClick={() => onRecipe(ingredients)}
-                      aria-label={`${role} ${amounts} · Abrir ${role?.toLowerCase()} de ${card.name} no misturador`}
-                    >
+                    <button type="button" onClick={() => onRecipe(ingredients)}>
                       <span
                         className="catalog-swatch"
                         style={{ background: hex }}
@@ -118,6 +114,10 @@ export function PaintCards({
                       <span>
                         <strong>{role}</strong>
                         <small>{amounts}</small>
+                        <span className="sr-only">
+                          Abrir {role?.toLowerCase()} de {card.name} no
+                          misturador
+                        </span>
                       </span>
                     </button>
                   </li>
