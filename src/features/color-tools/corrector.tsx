@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, Pipette } from 'lucide-react';
 import { useCatalog } from '../../infrastructure/use-catalog';
-import { correctMix } from '../../domain/color/correct';
+import { usePaintCalculation } from './use-paint-calculation';
+import type { CorrectionRequest } from './paint-calculation';
 import { ColorField } from '../../ui/color-field';
 import { FilterBar } from '../../ui/filter-bar';
 
@@ -16,18 +17,23 @@ export function Corrector({
   const [brand, setBrand] = useState('');
   const filterSummary = useRef<HTMLElement>(null);
   const { paints, status, brands, retry } = useCatalog();
-  const [results, setResults] = useState<ReturnType<typeof correctMix> | null>(
+  const [calculation, setCalculation] = useState<CorrectionRequest | null>(
     null,
   );
+  const {
+    results,
+    loading: calculating,
+    failed: calculationFailed,
+  } = usePaintCalculation(calculation);
   useLayoutEffect(() => {
     if (request?.drops === undefined) return;
     setCurrent(request.hex);
     setDrops(String(request.drops));
-    setResults(null);
+    setCalculation(null);
   }, [request]);
   function updateBrand(next: string) {
     setBrand(next);
-    setResults(null);
+    setCalculation(null);
   }
   const amount = Number(drops);
   const maximum = Math.max(10000, request?.drops ?? 0);
@@ -43,7 +49,7 @@ export function Corrector({
             hex={current}
             onChange={(hex) => {
               setCurrent(hex);
-              setResults(null);
+              setCalculation(null);
             }}
           />
           <span className="arrow-badge" aria-hidden="true">
@@ -54,7 +60,7 @@ export function Corrector({
             hex={target}
             onChange={(hex) => {
               setTarget(hex);
-              setResults(null);
+              setCalculation(null);
             }}
           />
         </div>
@@ -68,27 +74,35 @@ export function Corrector({
               value={drops}
               onChange={(event) => {
                 setDrops(event.target.value);
-                setResults(null);
+                setCalculation(null);
               }}
             />
           </label>
           <button
             className="tool-primary"
-            disabled={!paints.length || !validAmount}
+            disabled={!paints.length || !validAmount || calculating}
             onClick={() => {
-              setResults(
-                correctMix(
-                  current,
-                  target,
-                  amount,
-                  paints.filter((paint) => !brand || paint.brand === brand),
+              setCalculation({
+                type: 'correction',
+                current,
+                target,
+                drops: amount,
+                paints: paints.filter(
+                  (paint) => !brand || paint.brand === brand,
                 ),
-              );
+              });
             }}
           >
             <Pipette size={18} aria-hidden="true" /> Calcular correção
           </button>
           {status && <p role="status">{status}</p>}
+          {calculating && <p role="status">Calculando correção…</p>}
+          {calculationFailed && (
+            <p role="alert">
+              Não foi possível calcular a correção. Confira as gotas e tente
+              novamente.
+            </p>
+          )}
           {retry && (
             <button className="tool-secondary" type="button" onClick={retry}>
               Tentar novamente

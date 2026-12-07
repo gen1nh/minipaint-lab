@@ -317,3 +317,26 @@ test('restores the complete atelier backup in a new profile', async ({
     await fresh.close();
   }
 });
+
+test('calculates suggested mixes in a worker and opens a recipe in the mixer', async ({
+  page,
+}) => {
+  const workers: string[] = [];
+  page.on('worker', (worker) => workers.push(worker.url()));
+  await page.goto('/encontrar-cores');
+  await page.getByRole('button', { name: 'Buscar tintas próximas' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Tintas próximas' }),
+  ).toBeVisible();
+  expect(workers).toHaveLength(0);
+  await page.getByRole('button', { name: 'Ver misturas' }).click();
+  const recipe = page
+    .getByRole('button', { name: 'Abrir no misturador' })
+    .first();
+  await expect(recipe).toBeVisible();
+  expect(workers.some((url) => url.includes('mix-search-worker'))).toBe(true);
+  await recipe.click();
+  await expect(
+    page.getByRole('heading', { name: 'Mistura de cores' }),
+  ).toBeVisible();
+});

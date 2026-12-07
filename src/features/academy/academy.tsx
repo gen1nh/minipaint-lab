@@ -421,6 +421,7 @@ export function Academy({
                 data-module={destination}
                 onClick={() => navigate(destination)}
                 image={image}
+                priority={index === 0}
                 title={title}
                 description={description}
               />

@@ -1,5 +1,13 @@
 import { StudioHeading } from '../../ui/studio-heading';
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ArrowUpRight,
   ImagePlus,
@@ -8,14 +16,10 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { useCatalog } from '../../infrastructure/use-catalog';
-import {
-  matchPaints,
-  mixSelectedPaints,
-  reverseMix,
-} from '../../domain/color/match';
-import { Corrector } from './corrector';
+import { matchPaints } from '../../domain/color/match';
+import { usePaintCalculation } from './use-paint-calculation';
+import type { MixSearchRequest } from './paint-calculation';
 import { FilterBar } from '../../ui/filter-bar';
-import { ImageExtractor } from './image-extractor';
 import type { RecipePaint } from '../../domain/color/saved-recipe';
 import { CatalogPicker } from '../../ui/catalog-picker';
 import type { CatalogPaint } from '../../domain/color/catalog';
@@ -25,6 +29,15 @@ import {
   useOwnedPaints,
 } from '../../infrastructure/use-owned-paints';
 import { ColorField } from '../../ui/color-field';
+
+const ImageExtractor = lazy(() =>
+  import('./image-extractor').then(({ ImageExtractor }) => ({
+    default: ImageExtractor,
+  })),
+);
+const Corrector = lazy(() =>
+  import('./corrector').then(({ Corrector }) => ({ default: Corrector })),
+);
 
 const modes = [
   { id: 'search', label: 'Buscar tinta', Icon: Search },
@@ -47,7 +60,22 @@ export function ColorTools({
   onMix: (paints: RecipePaint[]) => void;
 }) {
   const { paints, status, brands, retry } = useCatalog();
-  const [mode, setMode] = useState<Mode>('search');
+  const [{ mode, opened }, setTool] = useState<{
+    mode: Mode;
+    opened: ReadonlySet<Mode>;
+  }>(() => ({ mode: 'search', opened: new Set(['search']) }));
+  const setMode = useCallback((next: Mode) => {
+    setTool((current) =>
+      current.mode === next
+        ? current
+        : {
+            mode: next,
+            opened: current.opened.has(next)
+              ? current.opened
+              : new Set([...current.opened, next]),
+          },
+    );
+  }, []);
   const [target, setTarget] = useState(request?.hex ?? '#d46b26');
   const owned = useOwnedPaints();
   const [ownedOnly, setOwnedOnly] = useState(false);
@@ -87,7 +115,7 @@ export function ColorTools({
     if (request.drops !== undefined) return;
     updateTarget(request.hex, request.automatic, request.context);
     setShowAll(!request.automatic);
-  }, [request, updateTarget]);
+  }, [request, updateTarget, setMode]);
   const ranges = useMemo(
     () =>
       [
@@ -137,13 +165,24 @@ export function ColorTools({
     }
     return [...groups.entries()];
   }, [matches]);
-  const recipes = useMemo(() => {
-    if (!searchRequested || !showMixes || !paints.length || chosen.length === 1)
-      return [];
-    return chosen.length
-      ? mixSelectedPaints(target, chosen)
-      : reverseMix(target, pool, advanced);
+  const mixRequest = useMemo<MixSearchRequest | null>(() => {
+    if (
+      mode !== 'search' ||
+      !searchRequested ||
+      !showMixes ||
+      !paints.length ||
+      chosen.length === 1
+    )
+      return null;
+    return {
+      type: 'mix',
+      target,
+      paints: chosen.length ? chosen : pool,
+      selected: chosen.length > 0,
+      advanced,
+    };
   }, [
+    mode,
     searchRequested,
     showMixes,
     paints.length,
@@ -152,6 +191,11 @@ export function ColorTools({
     advanced,
     chosen,
   ]);
+  const {
+    results: recipes = [],
+    loading: mixing,
+    failed: mixFailed,
+  } = usePaintCalculation(mixRequest);
 
   useLayoutEffect(() => {
     if (!imageTransfer.current || mode !== 'search') return;
@@ -499,7 +543,14 @@ export function ColorTools({
                   )}
                   {mixMessage && <p role="status">{mixMessage}</p>}
                 </details>
-                {!recipes.length && (
+                {mixing && <p role="status">Calculando misturas…</p>}
+                {mixFailed && (
+                  <p role="alert">
+                    Não foi possível calcular as misturas. Reabra as sugestões
+                    para tentar novamente.
+                  </p>
+                )}
+                {!mixing && !mixFailed && !recipes.length && (
                   <p>
                     {chosen.length === 1
                       ? 'Escolha mais uma tinta para calcular as proporções.'
@@ -564,21 +615,29 @@ export function ColorTools({
         )}
       </div>
       {mode === 'inventory' && <PaintInventory paints={paints} />}
-      <div hidden={mode !== 'image'}>
-        <ImageExtractor
-          onPick={(hex) => {
-            imageTransfer.current = true;
-            updateTarget(hex, true, 'Cor da imagem de referência');
-            setShowAll(true);
-            setMode('search');
-          }}
-        />
-      </div>
-      <div hidden={mode !== 'correct'}>
-        <Corrector
-          request={request?.drops === undefined ? undefined : request}
-        />
-      </div>
+      {opened.has('image') && (
+        <div hidden={mode !== 'image'}>
+          <Suspense fallback={<p role="status">Abrindo a imagem…</p>}>
+            <ImageExtractor
+              onPick={(hex) => {
+                imageTransfer.current = true;
+                updateTarget(hex, true, 'Cor da imagem de referência');
+                setShowAll(true);
+                setMode('search');
+              }}
+            />
+          </Suspense>
+        </div>
+      )}
+      {opened.has('correct') && (
+        <div hidden={mode !== 'correct'}>
+          <Suspense fallback={<p role="status">Abrindo a correção…</p>}>
+            <Corrector
+              request={request?.drops === undefined ? undefined : request}
+            />
+          </Suspense>
+        </div>
+      )}
     </div>
   );
 }

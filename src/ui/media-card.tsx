@@ -50,18 +50,28 @@ export function VideoCover({
 
 export function MediaCard({
   image,
+  priority = false,
   title,
   description,
   ...button
 }: Omit<ComponentProps<'button'>, 'title' | 'children'> & {
   image?: string;
+  priority?: boolean;
   title: string;
   description: string;
 }) {
   return (
     <button {...button} type="button" className="media-card">
       <span className="media-card-cover">
-        {image && <CoverImage src={image} width={896} height={504} />}
+        {image && (
+          <CoverImage
+            src={image}
+            width={896}
+            height={504}
+            loading={priority ? 'eager' : 'lazy'}
+            fetchPriority={priority ? 'high' : undefined}
+          />
+        )}
       </span>
       <span className="media-card-copy">
         <strong>{title}</strong>

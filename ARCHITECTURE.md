@@ -27,3 +27,5 @@ As tintas do usuário são identificadas por marca, linha e código ou nome e pe
 A prévia 3D do Cel shading consome as mesmas paletas por região da ilustração. O código do visualizador é requisitado ao ativar 3D e as malhas carregam quando selecionadas.
 
 O backup do Ateliê v2 inclui fotos e dados de bancada e ainda importa arquivos v1. Ao importar receita duplicada, os dados de bancada existentes são preservados. O orçamento pede confirmação antes de substituir a proposta preparada e bloqueia a preparação quando o total em centavos é zero. A busca da Academia guarda as facetas na URL e mostra o total antes de paginar os resultados.
+
+As páginas estáticas antecipam o módulo da rota e sua folha de estilos. As imagens principais usam prioridade por página e a foto da bancada tem versões responsivas. A busca calcula receitas sugeridas e correções em um Web Worker cancelável, com fallback local se o navegador bloquear workers. Recorte de imagem e correção são carregados na primeira abertura e permanecem montados enquanto a ferramenta é usada. A Vercel usa cache imutável para os arquivos versionados pelo Vite.

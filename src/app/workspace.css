@@ -888,3 +888,8 @@
     display: none;
   }
 }
+
+/* The temporary route placeholder and short pages have different heights. */
+.studio:has(.workspace-loading) .studio-footer {
+  visibility: hidden;
+}

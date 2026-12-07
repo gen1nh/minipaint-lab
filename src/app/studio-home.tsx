@@ -1,3 +1,4 @@
+import { studioHeroMedia } from './studio-hero-media';
 import { useRef, useState } from 'react';
 import { ColorField } from '../ui/color-field';
 import { CoverImage } from '../ui/media-card';
@@ -185,11 +186,12 @@ export function StudioHome({
           <figure className="studio-hero-figure">
             <div className="studio-hero-photo">
               <motion.img
-                src="/artwork/bancada-plexi83.webp"
+                {...studioHeroMedia}
+                decoding="async"
                 width={1600}
                 height={900}
                 alt="Mãos pintando uma miniatura entre frascos de tinta e pincéis de precisão"
-                fetchPriority="high"
+                loading="lazy"
                 style={{ y: reduceMotion ? 0 : photoOffset }}
               />
             </div>
@@ -383,7 +385,7 @@ export function StudioHome({
         <div className="home-split-media" data-temperature={temp}>
           <CoverImage
             src="/artwork/laboratorio/cel-shading.webp"
-            loading="eager"
+            loading="lazy"
           />
         </div>
       </section>
