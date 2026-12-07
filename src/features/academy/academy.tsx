@@ -40,12 +40,19 @@ import {
 } from './academy-workshop';
 import './academy.css';
 type AcademyView =
-  'home' | 'courses' | 'tips' | 'course' | 'library' | WorkshopSection;
+  | 'home'
+  | 'courses'
+  | 'tips'
+  | 'course'
+  | 'library'
+  | 'bench'
+  | WorkshopSection;
 
 const segments = {
   home: '',
   courses: 'cursos',
   tips: 'dicas',
+  bench: 'bancada',
   course: 'cursos',
   library: 'biblioteca',
   projects: 'projetos',
@@ -61,17 +68,19 @@ function readRoute() {
   );
   const view: AcademyView =
     workshop ??
-    (section === segments.courses
-      ? courseId
-        ? 'course'
-        : 'courses'
-      : section === segments.tips
-        ? 'tips'
-        : section === segments.library
-          ? 'library'
-          : section === 'primeira-miniatura'
-            ? 'course'
-            : 'home');
+    (section === segments.bench
+      ? 'bench'
+      : section === segments.courses
+        ? courseId
+          ? 'course'
+          : 'courses'
+        : section === segments.tips
+          ? 'tips'
+          : section === segments.library
+            ? 'library'
+            : section === 'primeira-miniatura'
+              ? 'course'
+              : 'home');
   const course = courses.find((item) => item.id === courseId) ?? courses[0]!;
   return {
     available:
@@ -419,7 +428,16 @@ export function Academy({
           )}
         </MediaGrid>
       )}
-      {view === 'home' && (
+      {view === 'tips' && (
+        <button
+          type="button"
+          className="tool-secondary"
+          onClick={() => navigate('bench')}
+        >
+          Fichas e etapas de pintura
+        </button>
+      )}
+      {view === 'bench' && (
         <>
           <PaintCards onRecipe={onRecipe} />
           <PaintStages />

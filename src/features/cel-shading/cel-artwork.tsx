@@ -7,8 +7,12 @@ import {
 } from './artwork-colors';
 
 const artwork = {
-  kid: { label: 'Kid Goku', file: 'Kid Goku.svg', width: 797, height: 1073 },
-  goku: { label: 'Goku', file: 'Goku SVG.svg', width: 1920, height: 1080 },
+  kid: {
+    label: 'Goku criança',
+    file: 'Kid Goku.svg',
+    width: 797,
+    height: 1073,
+  },
   wikipe: { label: 'Wikipe-tan', file: '', width: 400, height: 342 },
 } as const;
 
@@ -61,11 +65,6 @@ export default function CelArtwork({
   const imageUrl = useMemo(() => {
     if (!raw) return undefined;
     let source = raw;
-    if (choice === 'goku')
-      source = source.replace(
-        'width="1922" height="1251" viewBox="0 0 1922 1251"',
-        'width="1920" height="1080" viewBox="1 170 1920 1080"',
-      );
     if (raw && !showOriginal) {
       if (choice === 'wikipe' && palettes.hair) {
         const variables = hairPlanes

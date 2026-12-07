@@ -28,12 +28,25 @@ export const proposalDefaults = {
 };
 
 export type ProposalFields = typeof proposalDefaults;
+export const proposalTextKeys = [
+  'seller',
+  'client',
+  'project',
+  'validity',
+  'terms',
+] as const;
+export type ArchivedProposal = {
+  pieces: number;
+  total: number;
+  fields: Pick<ProposalFields, (typeof proposalTextKeys)[number]>;
+};
 export type MaterialCostDraft = {
   batch: string;
   materials: MaterialEntry[];
   proposal: ProposalFields;
   presets?: MaterialEntry[];
   prepared?: { pieces: number; total: number };
+  archive?: ArchivedProposal[];
 };
 
 export const emptyMaterialCostDraft: MaterialCostDraft = {
@@ -59,13 +72,36 @@ function isEntry(value: unknown): value is MaterialEntry {
   );
 }
 
+function cleanArchive(value: unknown): ArchivedProposal[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((raw) => {
+    if (
+      !raw ||
+      !Number.isSafeInteger(raw.pieces) ||
+      raw.pieces < 1 ||
+      !Number.isFinite(raw.total) ||
+      raw.total <= 0 ||
+      !raw.fields ||
+      !proposalTextKeys.every((key) => typeof raw.fields[key] === 'string')
+    )
+      return [];
+    return [
+      {
+        pieces: raw.pieces,
+        total: raw.total,
+        fields: raw.fields,
+      } as ArchivedProposal,
+    ];
+  });
+}
+
 export function readMaterialCostDraft(): MaterialCostDraft | undefined {
   try {
     const decoded: unknown = JSON.parse(
       localStorage.getItem(materialCostDraftKey) ?? 'null',
     );
     if (!decoded || typeof decoded !== 'object') return;
-    const { batch, materials, proposal, presets, prepared } =
+    const { batch, materials, proposal, presets, prepared, archive } =
       decoded as Partial<MaterialCostDraft>;
     if (
       typeof batch !== 'string' ||
@@ -84,6 +120,7 @@ export function readMaterialCostDraft(): MaterialCostDraft | undefined {
       materials,
       proposal: cleanProposal,
     };
+    if (Array.isArray(archive)) clean.archive = cleanArchive(archive);
     if (Array.isArray(presets)) {
       clean.presets = [
         ...new Map(

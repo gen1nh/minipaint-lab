@@ -78,6 +78,7 @@ export function PaintInventory({ paints }: { paints: CatalogPaint[] }) {
   return (
     <section className="tool-surface">
       <h2>Minhas tintas</h2>
+      <p>O estoque e a leitura dos rótulos ficam no seu navegador.</p>
       <label>
         Buscar no catálogo
         <SearchField

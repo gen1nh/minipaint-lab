@@ -22,6 +22,8 @@ The public build generates entry files from the route inventory, Academy courses
 
 O checklist de materiais da Academia guarda as marcações de cada etapa e do kit inicial no navegador. No orçamento, os presets guardam cópias dos insumos para reutilização. Preparar a proposta registra a quantidade de peças e o total no rascunho antes de limpar os custos do lote, preservando o cálculo disponível para exportação.
 
-As tintas do usuário são identificadas por marca, linha e código ou nome e persistidas em uma chave própria do navegador. O catálogo também fornece as fichas da Academia e os candidatos da busca de misturas. As fotos de receitas ficam no IndexedDB e são separadas do backup JSON. A leitura de rótulos carrega OCR sob demanda, processa a imagem localmente e exige confirmação da tinta correspondente. A exportação de proposta gera PDF diretamente no navegador, além da versão imprimível.
+As tintas do usuário são identificadas por marca, linha e código ou nome e persistidas em uma chave própria do navegador. O catálogo também fornece as fichas da Academia e os candidatos da busca de misturas. As fotos de receitas ficam no IndexedDB e são incluídas no backup completo v2. A leitura de rótulos carrega OCR sob demanda, processa a imagem localmente e exige confirmação da tinta correspondente. A exportação de proposta gera PDF diretamente no navegador, além da versão imprimível.
 
-A prévia 3D do Cel shading consome as mesmas paletas por região da ilustração. O código do visualizador e o arquivo selecionado só são requisitados quando a respectiva opção é aberta.
+A prévia 3D do Cel shading consome as mesmas paletas por região da ilustração. O código do visualizador é requisitado ao ativar 3D e as malhas carregam quando selecionadas.
+
+O backup do Ateliê v2 inclui fotos e dados de bancada e ainda importa arquivos v1. Ao importar receita duplicada, os dados de bancada existentes são preservados. O orçamento pede confirmação antes de substituir a proposta preparada e bloqueia a preparação quando o total em centavos é zero. A busca da Academia guarda as facetas na URL e mostra o total antes de paginar os resultados.

@@ -149,7 +149,7 @@
 .studio-home {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: clamp(56px, 7.5vw, 104px);
+  gap: clamp(40px, 5vw, 76px);
 }
 .studio-hero {
   display: grid;
@@ -407,9 +407,7 @@
 }
 .studio-window-header h2,
 .home-split-copy h2,
-.home-trptych-section h2,
-.studio-section-header h2,
-.home-brands-copy h2 {
+.studio-section-header h2 {
   margin: 0;
   font-size: clamp(1.85rem, 3.5vw, 3rem);
   line-height: 0.98;
@@ -417,16 +415,13 @@
 }
 .studio-window-header h2 em,
 .home-split-copy h2 em,
-.home-trptych-section h2 em,
-.studio-section-header h2 em,
-.home-closing-banner h2 em {
+.studio-section-header h2 em {
   font-family: var(--font-display);
   font-style: italic;
   font-weight: 400;
   font-size: 1.08em;
 }
-.studio-window-header p,
-.home-brands-copy p {
+.studio-window-header p {
   margin: 8px 0 0;
   max-width: 48ch;
   line-height: 1.55;
@@ -577,103 +572,9 @@
     transition: none;
   }
 }
-.home-trptych-section,
 .studio-gallery {
   display: grid;
   gap: var(--space-section);
-}
-.home-triptych {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-section);
-}
-.triptych-card {
-  display: grid;
-  grid-template-rows: auto 1fr;
-  padding: 0;
-  overflow: hidden;
-  border-radius: var(--radius-panel);
-  background: var(--surface);
-  box-shadow: inset 0 1px 0 var(--rim);
-  text-align: left;
-  transition:
-    background-color var(--motion-ui),
-    box-shadow var(--motion-ui);
-}
-.triptych-card:hover {
-  background: var(--surface-hover);
-  box-shadow: inset 0 1px 0 var(--rim-strong);
-}
-.triptych-cover {
-  display: block;
-  aspect-ratio: 16 / 10;
-  overflow: hidden;
-  background: var(--field);
-}
-.triptych-cover img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: transform 280ms ease-out;
-}
-.triptych-card:hover .triptych-cover img {
-  transform: scale(1.03);
-}
-@media (prefers-reduced-motion: reduce) {
-  .triptych-card:hover .triptych-cover img {
-    transform: none;
-  }
-}
-.triptych-body {
-  display: grid;
-  align-content: start;
-  gap: 8px;
-  padding: var(--space-panel);
-}
-.triptych-body strong {
-  font-size: 1.2rem;
-  letter-spacing: -0.025em;
-}
-.triptych-body small {
-  color: var(--muted);
-  font-size: 0.92rem;
-  line-height: 1.5;
-}
-.home-catalog-directory {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
-  align-items: center;
-  gap: var(--space-section);
-  padding: clamp(22px, 3.5vw, 40px);
-  border-radius: calc(var(--radius-panel) + 4px);
-  background: var(--surface);
-  box-shadow: inset 0 1px 0 var(--rim);
-}
-.home-brands-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.brand-pill {
-  min-height: 44px;
-  padding: 8px 16px;
-  border-radius: var(--radius-pill);
-  background: var(--field);
-  box-shadow: inset 0 1px 0 var(--rim);
-  font-size: 0.88rem;
-  font-weight: 600;
-}
-.brand-pill:hover {
-  background: var(--selection);
-  box-shadow: inset 0 1px 0 var(--rim-strong);
-}
-.brand-pill span {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  flex: none;
-  box-shadow: inset 0 0 0 1px var(--swatch-edge);
 }
 .studio-section-header {
   display: flex;
@@ -774,30 +675,6 @@
   font-weight: 700;
   letter-spacing: -0.02em;
 }
-.home-closing-banner {
-  display: grid;
-  justify-items: center;
-  text-align: center;
-  gap: var(--space-group);
-  padding: clamp(36px, 6vw, 76px) var(--space-panel);
-  border-radius: calc(var(--radius-panel) + 4px);
-  background:
-    radial-gradient(70% 110% at 50% 0%, var(--accent-tint), transparent 65%),
-    var(--surface);
-  box-shadow: inset 0 1px 0 var(--rim);
-}
-.home-closing-banner h2 {
-  margin: 0;
-  max-width: 24ch;
-  font-size: clamp(2.1rem, 4.6vw, 3.8rem);
-  line-height: 0.98;
-  letter-spacing: var(--tracking-heading);
-}
-.home-closing-banner p {
-  margin: 0;
-  max-width: 48ch;
-  line-height: 1.55;
-}
 .studio-footer {
   margin-block-start: auto;
   border-block-start: clamp(24px, 4vw, 56px) solid var(--bg);
@@ -886,8 +763,6 @@
   .home-palette,
   .studio-window-header,
   .home-editorial-split,
-  .home-triptych,
-  .home-catalog-directory,
   .studio-footer-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-section);
@@ -990,4 +865,26 @@
 .skip-to-content:focus-visible {
   clip-path: none;
   transform: translateY(0);
+}
+
+@media (max-width: 660px) {
+  .studio-hero {
+    display: flex;
+    flex-direction: column;
+  }
+  .studio-hero-top {
+    display: contents;
+  }
+  .studio-hero-intro {
+    order: 0;
+  }
+  .home-palette {
+    order: 1;
+  }
+  .studio-hero-figure {
+    order: 2;
+  }
+  .home-palette-preview {
+    display: none;
+  }
 }

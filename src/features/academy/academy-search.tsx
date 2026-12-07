@@ -117,15 +117,27 @@ const index = new Fuse(entries, {
   ignoreLocation: true,
 });
 
+function readFilter(name: string) {
+  const value = new URLSearchParams(location.search).get(name) ?? '';
+  const options =
+    name === 'tipo'
+      ? Object.keys(kinds)
+      : name === 'tecnica'
+        ? techniques.map(([label]) => label)
+        : ['Iniciante', 'Intermediário', 'Avançado'];
+  return options.some((option) => option === value) ? value : '';
+}
+
 export function AcademySearch({ onOpen }: { onOpen: (path: string) => void }) {
   const [query, setQuery] = useState(
     () => new URLSearchParams(location.search).get('buscar') ?? '',
   );
   const input = useRef<HTMLInputElement>(null);
   const resultList = useRef<HTMLUListElement>(null);
-  const [technique, setTechnique] = useState('');
-  const [level, setLevel] = useState('');
-  const [kind, setKind] = useState<keyof typeof kinds | ''>('');
+  const [technique, setTechnique] = useState(() => readFilter('tecnica'));
+  const [level, setLevel] = useState(() => readFilter('nivel'));
+  const [kind, setKind] = useState(() => readFilter('tipo'));
+  const [limit, setLimit] = useState(16);
   useEffect(() => {
     input.current?.focus();
   }, []);
@@ -135,23 +147,26 @@ export function AcademySearch({ onOpen }: { onOpen: (path: string) => void }) {
   const ranked =
     term.length >= 2 ? index.search(term).map(({ item }) => item) : entries;
   const results = showResults
-    ? ranked
-        .filter(
-          (item) =>
-            (!kind || item.kind === kind) &&
-            (!level || item.level === level) &&
-            (!technique ||
-              item.techniques.some((value) => value === technique)),
-        )
-        .slice(0, 16)
+    ? ranked.filter(
+        (item) =>
+          (!kind || item.kind === kind) &&
+          (!level || item.level === level) &&
+          (!technique || item.techniques.some((value) => value === technique)),
+      )
     : [];
 
-  function update(value: string) {
+  function update(values: Record<string, string>) {
     const url = new URL(location.href);
-    if (value.trim()) url.searchParams.set('buscar', value);
-    else url.searchParams.delete('buscar');
+    for (const [key, value] of Object.entries(values)) {
+      if (value.trim()) url.searchParams.set(key, value);
+      else url.searchParams.delete(key);
+    }
     navigateStudio(url, readStudioHistory(), true);
-    setQuery(value);
+    setLimit(16);
+    if (values.buscar !== undefined) setQuery(values.buscar);
+    if (values.tipo !== undefined) setKind(values.tipo);
+    if (values.tecnica !== undefined) setTechnique(values.tecnica);
+    if (values.nivel !== undefined) setLevel(values.nivel);
   }
 
   return (
@@ -166,8 +181,8 @@ export function AcademySearch({ onOpen }: { onOpen: (path: string) => void }) {
           placeholder: 'Buscar aulas, dicas, projetos e PDFs',
           value: query,
           maxLength: 120,
-          onChange: update,
-          onClear: () => update(''),
+          onChange: (buscar) => update({ buscar }),
+          onClear: () => update({ buscar: '' }),
           clearLabel: 'Limpar busca da Academia',
           onKeyDown: (event) => {
             if (event.key === 'Enter' && !event.nativeEvent.isComposing)
@@ -180,30 +195,27 @@ export function AcademySearch({ onOpen }: { onOpen: (path: string) => void }) {
             value: kind,
             emptyLabel: 'Todos os tipos',
             options: Object.keys(kinds),
-            onChange: (value) => setKind(value as typeof kind),
+            onChange: (tipo) => update({ tipo }),
           },
           {
             label: 'Técnica',
             value: technique,
             emptyLabel: 'Todas as técnicas',
             options: techniques.map(([name]) => name),
-            onChange: setTechnique,
+            onChange: (tecnica) => update({ tecnica }),
           },
           {
             label: 'Nível',
             value: level,
             emptyLabel: 'Todos os níveis',
             options: ['Iniciante', 'Intermediário', 'Avançado'],
-            onChange: setLevel,
+            onChange: (nivel) => update({ nivel }),
           },
         ]}
         onReset={
           query || hasFilters
             ? () => {
-                update('');
-                setKind('');
-                setTechnique('');
-                setLevel('');
+                update({ buscar: '', tipo: '', tecnica: '', nivel: '' });
                 input.current?.focus();
               }
             : undefined
@@ -219,11 +231,11 @@ export function AcademySearch({ onOpen }: { onOpen: (path: string) => void }) {
         <>
           <p role="status">
             {results.length
-              ? results.length + ' resultados'
+              ? `Mostrando ${Math.min(limit, results.length)} de ${results.length} resultados`
               : 'Nenhum resultado na Academia.'}
           </p>
           <ul className="academy-search-results" ref={resultList}>
-            {results.map((item) => {
+            {results.slice(0, limit).map((item) => {
               const Icon = kinds[item.kind];
               return (
                 <li key={item.kind + ':' + item.title + ':' + item.url}>
@@ -267,6 +279,15 @@ export function AcademySearch({ onOpen }: { onOpen: (path: string) => void }) {
               );
             })}
           </ul>
+          {limit < results.length && (
+            <button
+              type="button"
+              className="tool-secondary"
+              onClick={() => setLimit((current) => current + 16)}
+            >
+              Mostrar mais resultados
+            </button>
+          )}
         </>
       )}
     </section>

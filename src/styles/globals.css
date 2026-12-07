@@ -579,3 +579,9 @@ input[type='color'] {
   color: var(--muted);
   line-height: 1.45;
 }
+
+/* Keep the footer below the first screen while the current route loads. */
+.workspace-loading {
+  min-height: 100svh;
+  padding-block-start: var(--space-group);
+}

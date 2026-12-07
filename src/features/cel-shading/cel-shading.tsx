@@ -9,6 +9,7 @@ import {
   type Region,
   type RegionPalettes,
 } from './artwork-colors';
+import { celModels } from './model-catalog';
 import CelArtwork from './cel-artwork';
 import { StudioHeading } from '../../ui/studio-heading';
 
@@ -28,23 +29,20 @@ export function CelShading({
   onFind: (hex: string, context: string, trigger: string) => void;
 }) {
   const [threeDimensional, setThreeDimensional] = useState(false);
-  const [modelId, setModelId] = useState('pixiv');
+  const [modelId, setModelId] = useState(celModels[0]!.id);
   const [choice, setChoice] = useState<ArtworkChoice>('kid');
   const [region, setRegion] = useState<Region>('clothes');
   const [settings, setSettings] = useState<
     Partial<Record<Region, RegionSettings>>
   >({});
-  const active =
-    !threeDimensional && choice === 'wikipe'
-      ? regions[0]
-      : regions.find((item) => item.id === region)!;
-  function regionLabel(item: (typeof regions)[number]) {
-    if (!threeDimensional) return item.label;
-    if (modelId === 'creature' && item.id === 'hair') return 'Chifres';
-    if (modelId !== 'pixiv' && item.id === 'clothes') return 'Armadura';
-    return item.id === 'body' ? 'Pele' : item.label;
-  }
-  const activeLabel = regionLabel(active);
+  const model = celModels.find(({ id }) => id === modelId) ?? celModels[0]!;
+  const options = threeDimensional
+    ? model.zones
+    : choice === 'wikipe'
+      ? regions.slice(0, 1)
+      : regions;
+  const active = options.find(({ id }) => id === region) ?? options[0]!;
+  const activeLabel = active.label;
   const { paint, contrast, temperature } =
     settings[active.id] ?? defaultSettings;
   const activeHasPalette =
@@ -62,13 +60,14 @@ export function CelShading({
   const palette = celPalette(displayBase, contrast, temperature);
   const palettes = useMemo(() => {
     const result: RegionPalettes = {};
-    for (const { id, original } of regions) {
+    for (const { id, original } of threeDimensional ? model.zones : regions) {
       const entry = settings[id] ?? defaultSettings;
       if (
-        threeDimensional ||
-        entry.paint ||
-        id === 'clothes' ||
-        (!threeDimensional && choice === 'wikipe' && id === 'hair')
+        (threeDimensional && settings[id]) ||
+        (!threeDimensional &&
+          (entry.paint ||
+            id === 'clothes' ||
+            (choice === 'wikipe' && id === 'hair')))
       ) {
         result[id] = celPalette(
           entry.paint?.hex ?? (threeDimensional ? original : '#d46b26'),
@@ -79,7 +78,7 @@ export function CelShading({
     }
 
     return result;
-  }, [choice, settings, threeDimensional]);
+  }, [choice, model, settings, threeDimensional]);
 
   function updateRegion(patch: Partial<RegionSettings>) {
     setSettings((current) => ({
@@ -102,10 +101,7 @@ export function CelShading({
               role="group"
               aria-label="Região para editar"
             >
-              {(!threeDimensional && choice === 'wikipe'
-                ? regions.slice(0, 1)
-                : regions
-              ).map((item) => (
+              {options.map((item) => (
                 <button
                   key={item.id}
                   type="button"
@@ -121,7 +117,7 @@ export function CelShading({
                     aria-hidden="true"
                   />
                   <span>
-                    <strong>{regionLabel(item)}</strong>
+                    <strong>{item.label}</strong>
                     <small>
                       {settings[item.id]?.paint?.name ??
                         (item.id === 'clothes' ||

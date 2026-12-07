@@ -62,7 +62,11 @@ test('reads a label locally and waits for paint confirmation', async ({
 test('opens an Academy paint card in the mixer and combines search facets', async ({
   page,
 }) => {
-  await page.goto('/academia');
+  await page.goto('/academia/dicas');
+  await page
+    .getByRole('button', { name: 'Fichas e etapas de pintura' })
+    .click();
+  await expect(page).toHaveURL(/bancada$/);
   await expect(
     page.getByRole('heading', { name: 'Uma peça em quatro etapas' }),
   ).toBeVisible();
@@ -82,27 +86,31 @@ test('opens an Academy paint card in the mixer and combines search facets', asyn
   await expect(
     page.getByRole('link', { name: /Preparação e primer/ }),
   ).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Nível')).toHaveValue('Iniciante');
+  await expect(page.getByLabel('Técnica')).toHaveValue('Preparo e primer');
   await page.getByRole('button', { name: 'Limpar filtros' }).click();
   await expect(page.getByLabel('Nível')).toHaveValue('');
 });
 
-test('opens the 3D preview on demand and can return to the original illustration', async ({
+test('opens and switches 3D models automatically and can return to the illustration', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const downloads: string[] = [];
   page.on('request', (request) => {
-    if (request.url().endsWith('.vrm'))
+    if (/\.(vrm|glb)$/.test(request.url()))
       downloads.push(new URL(request.url()).pathname);
   });
   await page.goto('/cel-shading');
-  await page.getByRole('button', { name: 'Modelo 3D', exact: true }).click();
-  await expect(
-    page.getByRole('img', { name: 'Personagem anime' }),
-  ).toBeVisible();
   expect(downloads).toHaveLength(0);
-  await page.getByRole('button', { name: 'Carregar modelo 3D' }).click();
-  await expect.poll(() => downloads).toEqual(['/artwork/cel-3d/pixiv.vrm']);
+  await page.getByRole('button', { name: 'Modelo 3D', exact: true }).click();
+  await expect
+    .poll(() => downloads)
+    .toContain('/artwork/cel-3d/gothic_statue.glb');
+  await expect(page.getByRole('button', { name: /Escultura/ })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Modelo 3D' }).selectOption('pixiv');
+  await expect.poll(() => downloads).toContain('/artwork/cel-3d/pixiv.vrm');
   await expect(page.getByText('Carregando modelo…')).toBeHidden({
     timeout: 25000,
   });
@@ -175,4 +183,137 @@ test('keeps bench photos and context with a saved recipe after reload', async ({
   await expect(
     page.getByRole('img', { name: 'Foto antes da pintura' }),
   ).toBeVisible();
+});
+
+test('keeps the existing proposal until replacement is confirmed', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'minipaint:material-costs:v1',
+      JSON.stringify({
+        batch: '3',
+        materials: [
+          {
+            id: 1,
+            name: 'Resina',
+            unit: 'mL',
+            price: '100',
+            packageSize: '100',
+            used: '30',
+          },
+        ],
+        prepared: { pieces: 1, total: 75 },
+        proposal: {
+          seller: 'Ateliê',
+          client: 'Ana',
+          project: 'Projeto anterior',
+        },
+      }),
+    );
+  });
+  await page.goto('/orcamento');
+  await page.getByRole('button', { name: 'Preparar proposta' }).click();
+  const dialog = page.getByRole('dialog', {
+    name: 'Substituir a proposta anterior?',
+  });
+  await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  await page.getByRole('button', { name: 'Proposta ao cliente' }).click();
+  await expect(
+    page.getByRole('textbox', { name: 'Cliente', exact: true }),
+  ).toHaveValue('Ana');
+  await expect(page.getByRole('cell', { name: /75,00/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Custos e preço' }).click();
+  await page.getByRole('button', { name: 'Preparar proposta' }).click();
+  await dialog.getByRole('button', { name: 'Substituir proposta' }).click();
+  await expect(page.getByRole('cell', { name: /30,00/ })).toBeVisible();
+  await page.getByText('Propostas anteriores (1)', { exact: true }).click();
+  await page.getByRole('button', { name: 'Reabrir Projeto anterior' }).click();
+  await expect(page.getByRole('cell', { name: /75,00/ })).toBeVisible();
+});
+
+test('keeps fractional-cost lots when the proposal rounds to zero', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'minipaint:material-costs:v1',
+      JSON.stringify({
+        batch: '1',
+        materials: [
+          {
+            id: 1,
+            name: 'Tinta',
+            unit: 'mL',
+            price: '1',
+            packageSize: '1000',
+            used: '1',
+          },
+        ],
+        proposal: {},
+      }),
+    );
+  });
+  await page.goto('/orcamento');
+  await expect(
+    page.getByRole('button', { name: 'Preparar proposta' }),
+  ).toBeDisabled();
+  await expect(page.getByText(/pelo menos R\$ 0,01/)).toBeVisible();
+});
+
+test('restores the complete atelier backup in a new profile', async ({
+  page,
+  browser,
+}) => {
+  await page.goto('/misturar-tintas');
+  await page
+    .getByRole('button', { name: 'Salvar mistura', exact: true })
+    .click();
+  await page
+    .getByRole('textbox', { name: 'Nome da receita' })
+    .fill('Mistura portátil');
+  await page
+    .getByRole('button', { name: 'Salvar receita', exact: true })
+    .click();
+  await expect(
+    page.getByText('Receitas atualizadas.', { exact: true }),
+  ).toBeVisible();
+  await page.goto('/meu-atelie');
+  const edit = 'Editar observação de Mistura portátil';
+  await page.getByRole('button', { name: edit }).click();
+  await page.getByLabel('Peça testada').fill('Busto restaurado');
+  await page.getByRole('button', { name: 'Salvar dados de bancada' }).click();
+  await expect(page.getByText('Dados de bancada salvos.')).toBeVisible();
+  await page
+    .getByLabel('Foto antes da pintura')
+    .setInputFiles('public/artwork/academia/etapas/primer.webp');
+  await expect(
+    page.getByRole('img', { name: 'Foto antes da pintura' }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByText('Backup de receitas', { exact: true }).click();
+  const pending = page.waitForEvent('download');
+  await page
+    .getByRole('button', { name: 'Exportar backup', exact: true })
+    .click();
+  const download = await pending;
+  const path = await download.path();
+  const fresh = await browser.newPage();
+  try {
+    await fresh.goto(page.url());
+    await fresh.getByText('Backup de receitas', { exact: true }).click();
+    await fresh
+      .getByLabel('Importar backup (adiciona receitas)')
+      .setInputFiles(path!);
+    await expect(fresh.getByText('Backup do Ateliê restaurado.')).toBeVisible();
+    await fresh.getByRole('button', { name: edit }).click();
+    await expect(fresh.getByLabel('Peça testada')).toHaveValue(
+      'Busto restaurado',
+    );
+    await expect(
+      fresh.getByRole('img', { name: 'Foto antes da pintura' }),
+    ).toBeVisible();
+  } finally {
+    await fresh.close();
+  }
 });

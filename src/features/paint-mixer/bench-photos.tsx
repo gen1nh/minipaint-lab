@@ -174,3 +174,104 @@ export default function BenchPhotos({ recipeId }: { recipeId: string }) {
     </fieldset>
   );
 }
+
+export type BenchBackupEntry = {
+  id: string;
+  context?: Omit<BenchContext, 'id'>;
+  before?: string;
+  after?: string;
+};
+
+function dataUrl(file: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function readBenchBackup(ids: string[]) {
+  const [contexts, photos] = await Promise.all([
+    db.context.bulkGet(ids),
+    db.photos.bulkGet(ids.flatMap((id) => [`${id}:before`, `${id}:after`])),
+  ]);
+  const entries = await Promise.all(
+    ids.map(async (id, index): Promise<BenchBackupEntry> => {
+      const context = contexts[index];
+      const before = photos[index * 2];
+      const after = photos[index * 2 + 1];
+      return {
+        id,
+        context: context
+          ? {
+              piece: context.piece,
+              primer: context.primer,
+              light: context.light,
+            }
+          : undefined,
+        before: before ? await dataUrl(before.file) : undefined,
+        after: after ? await dataUrl(after.file) : undefined,
+      };
+    }),
+  );
+  return entries.filter(
+    ({ context, before, after }) => context || before || after,
+  );
+}
+
+export function isBenchBackupEntry(value: unknown): value is BenchBackupEntry {
+  if (!value || typeof value !== 'object') return false;
+  const { id, context, before, after } = value as Partial<BenchBackupEntry>;
+  return (
+    typeof id === 'string' &&
+    (context === undefined ||
+      Boolean(
+        context &&
+        [context.piece, context.primer, context.light].every(
+          (text) => typeof text === 'string' && text.length <= 100,
+        ),
+      )) &&
+    [before, after].every(
+      (image) =>
+        image === undefined ||
+        (typeof image === 'string' &&
+          image.length <= 11_190_000 &&
+          /^data:image\/(jpeg|png|webp);base64,[\w+/]+={0,2}$/.test(image)),
+    )
+  );
+}
+
+export async function restoreBenchBackup(
+  entries: BenchBackupEntry[],
+  ids: Map<string, string>,
+) {
+  const imported = await Promise.all(
+    entries.map(async (entry) => ({
+      ...entry,
+      destination: ids.get(entry.id),
+      before: entry.before
+        ? await fetch(entry.before).then((result) => result.blob())
+        : undefined,
+      after: entry.after
+        ? await fetch(entry.after).then((result) => result.blob())
+        : undefined,
+    })),
+  );
+  await db.transaction('rw', db.photos, db.context, async () => {
+    for (const { destination, before, after, context } of imported) {
+      if (!destination) continue;
+      if (context && !(await db.context.get(destination))) {
+        await db.context.add({ ...context, id: destination });
+      }
+      for (const [suffix, file] of [
+        ['before', before],
+        ['after', after],
+      ] as const) {
+        const id = `${destination}:${suffix}`;
+        if (file && !(await db.photos.get(id)))
+          await db.photos.add({ id, file });
+      }
+    }
+  });
+}

@@ -8,6 +8,7 @@ function academyPage(heading: string, description: string) {
 }
 
 const academyPages = {
+  '/academia/bancada': academyPage('Fichas e etapas de pintura', 'Compare as etapas da pintura e abra as receitas no misturador.'),
   '/academia/cursos': academyPage(
     'Cursos de pintura de miniaturas',
     'Siga aulas de pintura em ordem.',

@@ -88,19 +88,6 @@ const celTemperatures = {
   Fria: ['#181c36', '#39466a', '#d46b26', '#9cc2d6', '#e3f4fc'],
 } as const;
 
-const catalogBrands = [
-  { name: 'Vallejo', hex: '#2563eb' },
-  { name: 'Citadel Colour', hex: '#c2410c' },
-  { name: 'The Army Painter', hex: '#dc2626' },
-  { name: 'AK Interactive', hex: '#d97706' },
-  { name: 'Scale75', hex: '#0f766e' },
-  { name: 'Monument Hobbies', hex: '#7c3aed' },
-  { name: 'AMMO by Mig', hex: '#65a30d' },
-  { name: 'Tamiya', hex: '#0284c7' },
-  { name: 'Acrilex', hex: '#db2777' },
-  { name: 'TomColor', hex: '#059669' },
-] as const;
-
 const quickPigments = [
   { name: 'Vermelhão', hex: '#ff6b4a' },
   { name: 'Carmim', hex: '#953033' },
@@ -184,11 +171,13 @@ export function StudioHome({
               <motion.button
                 type="button"
                 className="tool-secondary"
-                onClick={() => onOpen('academy')}
+                id="home-first-lesson"
+                onClick={onAcademy}
                 whileHover={reduceMotion ? undefined : { y: -1 }}
                 whileTap={reduceMotion ? undefined : { scale: 0.98 }}
               >
-                Explorar academia <ArrowUpRight size={17} aria-hidden="true" />
+                Pintar minha primeira miniatura{' '}
+                <ArrowUpRight size={17} aria-hidden="true" />
               </motion.button>
             </motion.div>
           </div>
@@ -235,11 +224,8 @@ export function StudioHome({
           </div>
           <div className="home-palette-main">
             <div className="home-palette-copy">
-              <strong>Aproximação instantânea</strong>
-              <p>
-                Escolha um pigmento na régua ou no seletor para encontrar tintas
-                e receitas equivalentes em dez catálogos.
-              </p>
+              <strong>Escolha uma cor</strong>
+              <p>Compare tintas próximas ou abra a amostra no misturador.</p>
             </div>
             <div
               className="home-palette-swatches"
@@ -402,141 +388,7 @@ export function StudioHome({
         </div>
       </section>
 
-      <section
-        className="home-trptych-section"
-        aria-labelledby="home-tools-heading"
-      >
-        <div className="studio-section-header">
-          <h2 id="home-tools-heading">
-            Tudo o que o ateliê precisa
-            <br />
-            <em>em um só lugar.</em>
-          </h2>
-          <button
-            type="button"
-            className="tool-secondary"
-            onClick={() => onOpen('laboratory')}
-          >
-            Ver laboratório <ArrowUpRight size={16} aria-hidden="true" />
-          </button>
-        </div>
-        <div className="home-triptych">
-          <motion.button
-            type="button"
-            className="triptych-card"
-            onClick={() => onOpen('colors')}
-            whileHover={reduceMotion ? undefined : { y: -3 }}
-            whileTap={reduceMotion ? undefined : { scale: 0.99 }}
-            transition={{ duration: 0.18 }}
-          >
-            <span className="triptych-cover">
-              <CoverImage
-                src="/artwork/laboratorio/cores.webp"
-                loading="eager"
-              />
-            </span>
-            <span className="triptych-body">
-              <strong>Encontrar cores</strong>
-              <small>
-                Extraia paletas de fotos de referência ou descubra misturas
-                equivalentes.
-              </small>
-            </span>
-          </motion.button>
-          <motion.button
-            type="button"
-            className="triptych-card"
-            onClick={() => onOpen('atelier')}
-            whileHover={reduceMotion ? undefined : { y: -3 }}
-            whileTap={reduceMotion ? undefined : { scale: 0.99 }}
-            transition={{ duration: 0.18 }}
-          >
-            <span className="triptych-cover">
-              <CoverImage
-                src="/artwork/laboratorio/atelie.webp"
-                loading="eager"
-              />
-            </span>
-            <span className="triptych-body">
-              <strong>Meu ateliê</strong>
-              <small>
-                Guarde receitas com primer, notas de bancada e comparação lado a
-                lado.
-              </small>
-            </span>
-          </motion.button>
-          <motion.button
-            type="button"
-            className="triptych-card"
-            onClick={() => onOpen('costs')}
-            whileHover={reduceMotion ? undefined : { y: -3 }}
-            whileTap={reduceMotion ? undefined : { scale: 0.99 }}
-            transition={{ duration: 0.18 }}
-          >
-            <span className="triptych-cover">
-              <CoverImage
-                src="/artwork/laboratorio/mistura.webp"
-                loading="eager"
-              />
-            </span>
-            <span className="triptych-body">
-              <strong>Orçamento e PDF</strong>
-              <small>
-                Calcule resina, tintas e mão de obra para gerar propostas ao
-                cliente.
-              </small>
-            </span>
-          </motion.button>
-        </div>
-      </section>
-
-      <section
-        className="home-catalog-directory"
-        aria-labelledby="home-brands-heading"
-      >
-        <div className="home-brands-copy">
-          <h2 id="home-brands-heading">Dez catálogos abertos integrados.</h2>
-          <p>
-            Compare pigmentos e aproximações entre linhas populares de pintura
-            sem sair do navegador.
-          </p>
-        </div>
-        <div className="home-brands-grid">
-          {catalogBrands.map((brand) => (
-            <button
-              key={brand.name}
-              type="button"
-              className="brand-pill"
-              onClick={() => onFind(brand.hex)}
-            >
-              <span style={{ background: brand.hex }} aria-hidden="true" />
-              {brand.name}
-            </button>
-          ))}
-        </div>
-      </section>
-
       <StudioGallery />
-
-      <section className="home-closing-banner" aria-labelledby="closing-title">
-        <h2 id="closing-title">
-          Da primeira peça
-          <br />
-          <em>à técnica avançada.</em>
-        </h2>
-        <p>
-          Prepare a peça, aplique a cor-base e pinte as primeiras sombras com
-          trilhas gratuitas e kit inicial organizado.
-        </p>
-        <button
-          id="home-first-lesson"
-          className="tool-primary"
-          onClick={onAcademy}
-        >
-          Pintar minha primeira miniatura{' '}
-          <ArrowUpRight size={18} aria-hidden="true" />
-        </button>
-      </section>
     </div>
   );
 }

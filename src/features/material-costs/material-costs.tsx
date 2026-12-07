@@ -13,6 +13,8 @@ import { motion, useReducedMotion } from 'motion/react';
 import {
   materialUnits,
   emptyMaterialCostDraft,
+  proposalTextKeys,
+  type ArchivedProposal,
   materialCostDraftKey,
   type MaterialCostDraft,
   type ProposalFields,
@@ -20,7 +22,7 @@ import {
   updateMaterialCostDraft,
   type MaterialEntry,
 } from '../../infrastructure/material-cost-draft-store';
-import { StudioDialog } from '../../ui/studio-dialog';
+import { ConfirmDialog, StudioDialog } from '../../ui/studio-dialog';
 import { StudioHeading } from '../../ui/studio-heading';
 import { materialCost } from './material-cost';
 import { MaterialCatalog } from './material-catalog';
@@ -251,7 +253,14 @@ export function MaterialCosts({ active }: { active: boolean }) {
   const [draft, setDraft] = useState(
     () => readMaterialCostDraft() ?? emptyMaterialCostDraft,
   );
-  const { materials, batch, proposal, presets = [], prepared } = draft;
+  const {
+    materials,
+    batch,
+    proposal,
+    presets = [],
+    prepared,
+    archive = [],
+  } = draft;
   const [presetId, setPresetId] = useState('');
   const selectedPreset = presets.find(({ id }) => String(id) === presetId);
   const pending = useRef<
@@ -259,7 +268,8 @@ export function MaterialCosts({ active }: { active: boolean }) {
   >([]);
   const writes = useRef(Promise.resolve());
   const [downloading, setDownloading] = useState(false);
-  const [downloadError, setDownloadError] = useState(false);
+  const [downloadError, setDownloadError] = useState('');
+  const [confirmReplacement, setConfirmReplacement] = useState(false);
   const [view, setView] = useState<'costs' | 'proposal'>('costs');
   const [editor, setEditor] = useState<{
     initial: MaterialEntry | null;
@@ -399,10 +409,43 @@ export function MaterialCosts({ active }: { active: boolean }) {
     });
   }
 
+  function archiveCurrent(current: MaterialCostDraft) {
+    if (!current.prepared || current.prepared.total <= 0)
+      return current.archive ?? [];
+    const fields = Object.fromEntries(
+      proposalTextKeys.map((key) => [key, current.proposal[key]]),
+    ) as ArchivedProposal['fields'];
+    return [{ ...current.prepared, fields }, ...(current.archive ?? [])];
+  }
+
+  function restoreProposal(index: number) {
+    save((current) => {
+      const previous = current.archive?.[index];
+      if (!previous) return current;
+      return {
+        ...current,
+        prepared: { pieces: previous.pieces, total: previous.total },
+        proposal: { ...current.proposal, ...previous.fields },
+        archive: archiveCurrent({
+          ...current,
+          archive: current.archive?.filter((_, item) => item !== index),
+        }),
+      };
+    });
+    requestAnimationFrame(() => proposalHeading.current?.focus());
+  }
+
   function prepareProposal() {
+    if (!validQuote || roundedSale <= 0) return;
+    setConfirmReplacement(false);
     save((current) => ({
       ...emptyMaterialCostDraft,
       presets: current.presets,
+      archive: archiveCurrent(current),
+      proposal: {
+        ...emptyMaterialCostDraft.proposal,
+        seller: current.proposal.seller,
+      },
       prepared: { pieces, total: roundedSale },
     }));
     setView('proposal');
@@ -416,7 +459,7 @@ export function MaterialCosts({ active }: { active: boolean }) {
     )
       return;
     setDownloading(true);
-    setDownloadError(false);
+    setDownloadError('');
     try {
       const { downloadQuote } = await import('./download-quote');
       await downloadQuote(
@@ -424,8 +467,12 @@ export function MaterialCosts({ active }: { active: boolean }) {
         proposalPieces,
         currency.format(proposalTotal),
       );
-    } catch {
-      setDownloadError(true);
+    } catch (error) {
+      setDownloadError(
+        error instanceof RangeError
+          ? error.message
+          : 'Não foi possível baixar o PDF. Tente novamente.',
+      );
     } finally {
       setDownloading(false);
     }
@@ -895,14 +942,20 @@ export function MaterialCosts({ active }: { active: boolean }) {
               type="button"
               className="tool-primary"
               aria-describedby="prepare-proposal-hint"
-              onClick={prepareProposal}
+              disabled={roundedSale <= 0}
+              onClick={() => {
+                if (prepared) setConfirmReplacement(true);
+                else prepareProposal();
+              }}
             >
               <FileText size={16} aria-hidden="true" /> Preparar proposta
             </button>
           )}
           {validQuote && (
             <p id="prepare-proposal-hint" className="budget-status-hint">
-              Guarda o total na proposta e limpa os custos do lote.
+              {roundedSale <= 0
+                ? 'O total precisa ser de pelo menos R$ 0,01 após arredondar. Revise os custos.'
+                : 'Guarda o total na proposta e limpa os custos do lote.'}
             </p>
           )}
         </section>
@@ -953,6 +1006,26 @@ export function MaterialCosts({ active }: { active: boolean }) {
               Preencha o projeto e revise os custos para liberar a exportação.
             </p>
           )}
+          {archive.length > 0 && (
+            <details className="studio-disclosure">
+              <summary>Propostas anteriores ({archive.length})</summary>
+              <ul>
+                {archive.map(({ fields, total }, index) => (
+                  <li key={index}>
+                    {fields.project || 'Proposta sem nome'} ·{' '}
+                    {currency.format(total)}{' '}
+                    <button
+                      type="button"
+                      className="tool-secondary"
+                      onClick={() => restoreProposal(index)}
+                    >
+                      Reabrir {fields.project || 'proposta sem nome'}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           <div className="quote-export-row">
             <button
               type="button"
@@ -971,11 +1044,7 @@ export function MaterialCosts({ active }: { active: boolean }) {
               <Download size={16} aria-hidden="true" />{' '}
               {downloading ? 'Gerando PDF…' : 'Baixar PDF'}
             </button>
-            {downloadError && (
-              <p role="alert">
-                Não foi possível baixar o PDF. Tente novamente.
-              </p>
-            )}
+            {downloadError && <p role="alert">{downloadError}</p>}
           </div>
         </section>
         {view === 'proposal' && (
@@ -1041,6 +1110,14 @@ export function MaterialCosts({ active }: { active: boolean }) {
           }}
         />
       )}
+      <ConfirmDialog
+        open={confirmReplacement}
+        title="Substituir a proposta anterior?"
+        description="A proposta atual vai para o histórico. Os custos do lote serão limpos ao preparar a nova proposta."
+        confirmLabel="Substituir proposta"
+        onCancel={() => setConfirmReplacement(false)}
+        onConfirm={prepareProposal}
+      />
     </div>
   );
 }

@@ -82,7 +82,7 @@ export function recipePaint({
 }
 
 // Compare recipe content, not backup IDs or object property order.
-function recipeKey(r: SavedRecipe) {
+export function recipeKey(r: SavedRecipe) {
   return JSON.stringify([
     r.name,
     r.applicationNote?.trim() || null,

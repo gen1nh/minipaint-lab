@@ -3,9 +3,10 @@ export const regions = [
   { id: 'body', label: 'Corpo', original: '#fedfcd' },
   { id: 'clothes', label: 'Roupa', original: '#d46b26' },
 ] as const;
-export type Region = (typeof regions)[number]['id'];
+export type Region =
+  (typeof regions)[number]['id'] | 'stone' | 'terrain' | 'lantern' | 'base';
 export type RegionPalettes = Partial<Record<Region, readonly string[]>>;
-export type ArtworkChoice = 'kid' | 'goku' | 'wikipe';
+export type ArtworkChoice = 'kid' | 'wikipe';
 
 // Each region and tone is attached to its path in the authored SVG.
 export function colorGoku(svg: string, palettes: RegionPalettes) {

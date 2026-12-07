@@ -438,7 +438,13 @@ export function App() {
               }}
             />
           )}
-          <Suspense fallback={<p role="status">Carregando ferramenta…</p>}>
+          <Suspense
+            fallback={
+              <div className="workspace-loading">
+                <p role="status">Carregando ferramenta…</p>
+              </div>
+            }
+          >
             {visited.has('lab') && (
               <div className="page-panel" hidden={page !== 'lab'}>
                 <Mixer
