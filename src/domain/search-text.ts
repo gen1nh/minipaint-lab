@@ -5,3 +5,7 @@ export function searchText(value: string): string {
     .toLowerCase()
     .trim();
 }
+
+export function searchTerms(value: string): string[] {
+  return searchText(value).split(/\s+/).filter(Boolean);
+}

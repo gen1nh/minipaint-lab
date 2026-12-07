@@ -1,3 +1,4 @@
+import { isHexColor } from './hex-color';
 import { isPrimerSetup, type PrimerSetup } from './primer';
 import { isPreparation, type Preparation } from './dilution';
 
@@ -10,29 +11,26 @@ export type RecipePaint = {
   code?: string;
   range?: string;
 };
-export type SavedRecipe = {
-  id: string;
-  name: string;
-  applicationNote?: string;
+export type RecipeFormula = {
   paints: RecipePaint[];
   thinner: number;
   hex: string;
   preparation?: Preparation;
   primer?: PrimerSetup;
 };
-export function isSavedRecipe(x: unknown): x is SavedRecipe {
-  if (!x || typeof x !== 'object') return false;
-  const r = x as SavedRecipe;
+export type SavedRecipe = RecipeFormula & {
+  id: string;
+  name: string;
+  applicationNote?: string;
+};
+
+export function isRecipeFormula(value: unknown): value is RecipeFormula {
+  if (!value || typeof value !== 'object') return false;
+  const r = value as RecipeFormula;
   return (
     (r.preparation === undefined || isPreparation(r.preparation)) &&
     (r.primer === undefined || isPrimerSetup(r.primer)) &&
-    typeof r.id === 'string' &&
-    typeof r.name === 'string' &&
-    (r.applicationNote === undefined ||
-      (typeof r.applicationNote === 'string' &&
-        r.applicationNote.length <= 240)) &&
-    typeof r.hex === 'string' &&
-    /^#[0-9a-f]{6}$/i.test(r.hex) &&
+    isHexColor(r.hex) &&
     Number.isSafeInteger(r.thinner) &&
     r.thinner >= 0 &&
     r.thinner <= 10000 &&
@@ -46,8 +44,7 @@ export function isSavedRecipe(x: unknown): x is SavedRecipe {
         typeof p.brand === 'string' &&
         (p.code === undefined || typeof p.code === 'string') &&
         (p.range === undefined || typeof p.range === 'string') &&
-        typeof p.hex === 'string' &&
-        /^#[0-9a-f]{6}$/i.test(p.hex) &&
+        isHexColor(p.hex) &&
         Number.isSafeInteger(p.drops) &&
         p.drops >= 1 &&
         p.drops <= 10000 &&
@@ -58,6 +55,30 @@ export function isSavedRecipe(x: unknown): x is SavedRecipe {
             p.tintingStrength <= 5)),
     )
   );
+}
+
+export function isSavedRecipe(value: unknown): value is SavedRecipe {
+  if (!isRecipeFormula(value)) return false;
+  const r = value as SavedRecipe;
+  return (
+    typeof r.id === 'string' &&
+    typeof r.name === 'string' &&
+    (r.applicationNote === undefined ||
+      (typeof r.applicationNote === 'string' &&
+        r.applicationNote.length <= 240))
+  );
+}
+
+export function recipePaint({
+  name,
+  brand,
+  hex,
+  drops,
+  tintingStrength,
+  code,
+  range,
+}: RecipePaint): RecipePaint {
+  return { name, brand, hex, drops, tintingStrength, code, range };
 }
 
 // Compare recipe content, not backup IDs or object property order.

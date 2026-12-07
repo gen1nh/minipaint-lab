@@ -1,3 +1,4 @@
+import { isHexColor } from './hex-color';
 export type Ingredient = { hex: string; drops: number };
 export function calculateRecipe(ingredients: Ingredient[], thinner: number) {
   if (
@@ -6,9 +7,7 @@ export function calculateRecipe(ingredients: Ingredient[], thinner: number) {
     !ingredients.length ||
     ingredients.some(
       (p) =>
-        !/^#[0-9a-f]{6}$/i.test(p.hex) ||
-        !Number.isSafeInteger(p.drops) ||
-        p.drops < 1,
+        !isHexColor(p.hex) || !Number.isSafeInteger(p.drops) || p.drops < 1,
     )
   )
     throw new RangeError('Invalid recipe');

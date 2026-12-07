@@ -1,3 +1,5 @@
+import { externalVideoSource } from './video-source';
+
 export type ProjectVideo = {
   id: string;
   title: string;
@@ -8,7 +10,7 @@ export type ProjectVideo = {
   language?: 'Português' | 'Espanhol';
 };
 
-export const projectGroups: {
+const projectSelections: {
   id: string;
   title: string;
   videos: ProjectVideo[];
@@ -553,3 +555,30 @@ export const projectGroups: {
     ],
   },
 ];
+
+const projectTechniques: Record<string, string> = {
+  ayxS80rHE7s: 'contorno anime luz de recorte',
+  BG7vyv0xUno: 'contorno anime luz sombra chapada',
+  wEua0gUq44k: 'contorno anime luz sombra chapada',
+  '1iMb1gCxc00': 'pele realista rosto soldado',
+  fLIEZbfhXi4: 'pele realista rosto',
+  oRvikeWukl8: 'pele realista rosto',
+  v5sFX7vAoNM: 'luz sombra contraste',
+  VjUy1T7t6Hg: 'aerógrafo pele realista',
+  g98JQIuq7pM: 'óleo transições',
+  M4UI3hYkI0M: 'desgaste envelhecimento',
+};
+
+export const projectGroups = projectSelections.map((group) => ({
+  ...group,
+  videos: group.videos.map((video) => ({
+    ...video,
+    ...externalVideoSource(
+      video.id,
+      projectTechniques[video.id] ?? null,
+      /\b(beginner|iniciantes?)\b/i.test(video.originalTitle)
+        ? 'Iniciante'
+        : 'Intermediário',
+    ),
+  })),
+}));
