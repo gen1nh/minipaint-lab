@@ -79,13 +79,20 @@ export function publicHtml(): Plugin {
           '</ul></nav></main>';
         const route = path.startsWith('/academia/') ? '/academia' : path;
         const module = routeModules[route];
+        const chunks = Object.values(bundle);
+        const matchesModule = (id: string | null) =>
+          id?.replaceAll('\\', '/').endsWith(module ?? '');
         const chunk = module
-          ? Object.values(bundle).find(
+          ? (chunks.find(
+              (asset) =>
+                asset.type === 'chunk' && matchesModule(asset.facadeModuleId),
+            ) ??
+            chunks.find(
               (asset) =>
                 asset.type === 'chunk' &&
-                asset.isDynamicEntry &&
-                asset.facadeModuleId?.replaceAll('\\', '/').endsWith(module),
-            )
+                !asset.isEntry &&
+                asset.moduleIds.some(matchesModule),
+            ))
           : undefined;
         const preload =
           chunk && chunk.type === 'chunk'
