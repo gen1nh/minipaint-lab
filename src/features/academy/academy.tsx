@@ -1,25 +1,36 @@
+import {
+  MediaCard,
+  MediaGrid,
+  VideoCover,
+  youtubeEmbedUrl,
+  youtubeWatchUrl,
+} from '../../ui/media-card';
+import { PageBackButton } from '../../ui/page-back';
+import { SectionCallout } from '../../ui/section-callout';
 import { useStudioNotice } from '../../ui/studio-notice';
 import { StudioHeading } from '../../ui/studio-heading';
 import { useEffect, useRef, useState } from 'react';
+import { withStorageLock } from '../../infrastructure/storage-lock';
+import { applyPageMetadata } from '../../infrastructure/page-metadata';
+import { academyPublicPages } from '../../domain/academy/public-pages';
 import {
-  ArrowLeft,
+  navigateStudio,
+  onStudioBack,
+  readStudioHistory,
+  readStudioPath,
+  updateStudioHistory,
+} from '../../infrastructure/studio-navigation';
+import {
   ArrowUpRight,
-  FileText,
-  GraduationCap,
-  Play,
   BookOpen,
-  Brush,
-  Check,
   ChevronRight,
-  Clapperboard,
-  Target,
-  PackageOpen,
+  FileText,
+  Play,
+  Check,
 } from 'lucide-react';
 import { academyLibrary, courses } from '../../domain/academy/courses';
-import { AcademySearch } from './academy-search';
 import {
   BenchGuides,
-  thumbnail,
   WorkshopContent,
   workshopSections,
   type WorkshopSection,
@@ -40,9 +51,8 @@ const segments = {
 } as const;
 
 function readRoute() {
-  const [, section, courseId, lessonId] = (
-    location.hash.slice(1) || location.pathname.slice(1)
-  ).split('/');
+  const path = '/' + readStudioPath().split('?')[0]!.replace(/\/+$/, '');
+  const [, , section, courseId, lessonId] = path.split('/');
   const workshop = (Object.keys(workshopSections) as WorkshopSection[]).find(
     (key) => segments[key] === section,
   );
@@ -61,6 +71,10 @@ function readRoute() {
             : 'home');
   const course = courses.find((item) => item.id === courseId) ?? courses[0]!;
   return {
+    available:
+      ['/academia', '/academia/projetos', '/academia/materiais'].includes(
+        path,
+      ) || Object.hasOwn(academyPublicPages, path),
     view,
     courseId: course.id,
     lessonIndex: Math.max(
@@ -70,13 +84,43 @@ function readRoute() {
   };
 }
 
-const workshopIcons = {
-  projects: Clapperboard,
-  practice: Target,
-  kits: PackageOpen,
-};
+const modules = [
+  {
+    view: 'courses',
+    title: 'Cursos',
+    description: 'Aulas em ordem, dos fundamentos à pintura avançada.',
+    image: '/artwork/academia/cursos.webp',
+  },
+  {
+    view: 'projects',
+    title: 'Projetos por estilo',
+    description: 'Demonstrações e treinos de anime, realismo e fantasia.',
+    image: '/artwork/academia/projetos.webp',
+  },
+  {
+    view: 'kits',
+    title: 'Materiais e kits',
+    description: 'Escolha o que comprar e monte seu kit inicial.',
+    image: '/artwork/academia/materiais.webp',
+  },
+  {
+    view: 'tips',
+    title: 'Dicas práticas',
+    description: 'Consulte técnicas de bancada e manuais em PDF.',
+    image: '/artwork/academia/dicas.webp',
+  },
+] as const;
 
 const key = 'minipaint:academy:v1';
+const resumeKey = 'minipaint:academy-resume:v1';
+function readResume() {
+  try {
+    return localStorage.getItem(resumeKey);
+  } catch {
+    return null;
+  }
+}
+
 function readProgress(): string[] {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
@@ -98,11 +142,13 @@ export function Academy({
   onShading: () => void;
   onMixer: () => void;
 }) {
-  const [{ view, courseId, lessonIndex }, setRoute] = useState(readRoute);
+  const [{ view, courseId, lessonIndex, available }, setRoute] =
+    useState(readRoute);
   const sectionHeading = useRef<HTMLHeadingElement>(null);
   const firstModule = useRef<HTMLButtonElement>(null);
   const [playingVideo, setPlayingVideo] = useState<string>();
   const [done, setDone] = useState(readProgress);
+  const [lastLesson, setLastLesson] = useState(readResume);
   const notify = useStudioNotice();
   const tipHeading = useRef<HTMLHeadingElement>(null);
   const course = courses.find((c) => c.id === courseId) ?? courses[0]!;
@@ -113,11 +159,45 @@ export function Academy({
     done.includes(course.id + '/' + item.id),
   ).length;
   const nextLesson = course.lessons[lessonIndex + 1];
+  const [lastCourseId, lastLessonId] = (lastLesson ?? '').split('/');
+  const resumeCourse = courses.find((entry) => entry.id === lastCourseId);
+  const lastIndex =
+    resumeCourse?.lessons.findIndex((entry) => entry.id === lastLessonId) ?? -1;
+  const pending = (entry: { id: string }) =>
+    !done.includes(lastCourseId + '/' + entry.id);
+  const lessons = resumeCourse?.lessons ?? [];
+  const resumeLesson =
+    lastIndex >= 0
+      ? (lessons.slice(lastIndex).find(pending) ??
+        lessons.slice(0, lastIndex).find(pending))
+      : undefined;
+  const resumeIndex = resumeLesson ? lessons.indexOf(resumeLesson) : 0;
+  useEffect(() => {
+    if (view !== 'course' || !available) return;
+    setLastLesson(id);
+    try {
+      localStorage.setItem(resumeKey, id);
+    } catch {
+      // The current lesson can still be used during this visit.
+    }
+  }, [view, id, available]);
+  useEffect(() => {
+    function sync(event: StorageEvent) {
+      if (
+        event.storageArea === localStorage &&
+        (event.key === key || event.key === null)
+      ) {
+        setDone(readProgress());
+      }
+    }
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
   useEffect(() => {
     function restore() {
       setPlayingVideo(undefined);
       setRoute(readRoute());
-      const focusId = history.state?.academyFocusId;
+      const focusId = readStudioHistory().academyFocusId;
       requestAnimationFrame(() => {
         const origin =
           typeof focusId === 'string' ? document.getElementById(focusId) : null;
@@ -129,14 +209,32 @@ export function Academy({
         )?.focus();
       });
     }
-    window.addEventListener('popstate', restore);
-    return () => window.removeEventListener('popstate', restore);
+    return onStudioBack(restore);
   }, []);
+  useEffect(() => {
+    const syncMeta = () => {
+      const normalized = '/' + readStudioPath().split('?')[0]!.replace(/\/+$/, '');
+      const entry = academyPublicPages[normalized];
+      if (entry) applyPageMetadata(entry.title, entry.description);
+      else if (normalized === '/academia') {
+        applyPageMetadata(
+          'Academia de pintura de miniaturas | Pincel Guia',
+          'Encontre cursos gratuitos de pintura de miniaturas, projetos de anime e realismo, vídeos de bancada e guias em PDF.',
+        );
+      }
+    };
+    syncMeta();
+    window.addEventListener('popstate', syncMeta);
+    window.addEventListener('studio-navigate', syncMeta);
+    return () => {
+      window.removeEventListener('popstate', syncMeta);
+      window.removeEventListener('studio-navigate', syncMeta);
+    };
+  }, [view]);
 
   const fallbackBack =
     view === 'course' ? 'Voltar aos cursos' : 'Voltar à Academia';
-  const returnPoint = history.state?.academyReturn as
-    { label: string } | undefined;
+  const returnPoint = readStudioHistory().academyReturn;
 
   function navigate(
     next: AcademyView,
@@ -145,6 +243,12 @@ export function Academy({
     parent = false,
     topic?: string,
   ) {
+    if (view === 'home' && next !== 'home') {
+      const trigger = document.activeElement;
+      if (trigger instanceof HTMLElement && trigger.id) {
+        updateStudioHistory({ academyFocusId: trigger.id });
+      }
+    }
     const collection = courses.find((item) => item.id === nextCourse);
     const slug = [
       'academia',
@@ -155,9 +259,9 @@ export function Academy({
     ]
       .filter(Boolean)
       .join('/');
-    const hash = '#' + slug;
-    if (hash !== location.hash) {
-      if (parent) history.replaceState(null, '', hash);
+    const path = '/' + slug;
+    if (path !== location.pathname || location.hash || location.search) {
+      if (parent) navigateStudio(path, null, true);
       else {
         const sameCourse =
           next === 'course' && view === 'course' && nextCourse === courseId;
@@ -172,16 +276,12 @@ export function Academy({
                   ? 'Voltar à aula'
                   : view === 'tips'
                     ? 'Voltar às dicas'
-                    : 'Voltar';
-        history.pushState(
-          {
-            academyReturn: {
-              label: sameCourse ? 'Voltar à aula' : label,
-            },
-          },
-          '',
-          hash,
-        );
+                    : view === 'projects'
+                      ? 'Voltar aos projetos'
+                      : 'Voltar';
+        navigateStudio(path, {
+          academyReturn: { label: sameCourse ? 'Voltar à aula' : label },
+        });
       }
       setPlayingVideo(undefined);
       setRoute(readRoute());
@@ -195,10 +295,7 @@ export function Academy({
   }
 
   function openRoadmapLesson(path: string) {
-    history.replaceState(
-      { ...history.state, academyFocusId: 'academy-roadmap-lesson' },
-      '',
-    );
+    updateStudioHistory({ academyFocusId: 'academy-roadmap-lesson' });
     const [section, courseId, lessonId] = path.split('/');
     if (section === 'dicas') {
       navigate('tips', undefined, 0, false, courseId);
@@ -224,23 +321,44 @@ export function Academy({
         },
       }[lesson.tool]
     : undefined;
-  function toggle() {
-    const next = done.includes(id)
-      ? done.filter((x) => x !== id)
-      : [...done, id];
-    setDone(next);
+  async function toggle() {
+    const mark = !done.includes(id);
+    const apply = (current: string[]) => {
+      const others = current.filter((lesson) => lesson !== id);
+      return mark ? [...others, id] : others;
+    };
     try {
-      localStorage.setItem(key, JSON.stringify(next));
+      await withStorageLock(key, () => {
+        localStorage.setItem(key, JSON.stringify(apply(readProgress())));
+      });
+      setDone(readProgress());
     } catch {
+      setDone(apply);
       notify('Progresso disponível apenas nesta sessão.', true);
     }
   }
-  return (
-    <div className="tool-page academy">
-      {view !== 'home' && (
+  if (!available) {
+    return (
+      <StudioHeading
+        title="Página indisponível"
+        description="Esse endereço não corresponde a uma aula ou seção da Academia."
+      >
         <button
           type="button"
-          className="tool-secondary page-back"
+          className="tool-secondary"
+          onClick={() => navigate('home')}
+        >
+          Voltar à Academia
+        </button>
+      </StudioHeading>
+    );
+  }
+
+  return (
+    <div className="tool-page academy" data-view={view}>
+      {view !== 'home' && (
+        <PageBackButton
+          label={returnPoint?.label ?? fallbackBack}
           onClick={() => {
             if (returnPoint) history.back();
             else
@@ -251,131 +369,64 @@ export function Academy({
                 true,
               );
           }}
-        >
-          <ArrowLeft size={16} aria-hidden="true" />{' '}
-          {returnPoint?.label ?? fallbackBack}
-        </button>
+        />
       )}
       <StudioHeading
         title="Academia"
         description="Cursos, projetos e guias práticos para pintar miniaturas."
       />
       {view === 'home' && (
-        <section
-          className="tool-surface academy-first-project"
-          aria-labelledby="academy-first-title"
+        <SectionCallout
+          title={resumeLesson ? 'Retome seu curso' : 'Primeira miniatura'}
+          description={resumeLesson?.title}
         >
-          <div>
-            <h2 id="academy-first-title">Pintar minha primeira miniatura</h2>
-            <p>Da preparação da peça aos primeiros retoques.</p>
-          </div>
-          <div className="academy-lesson-actions">
-            <button
-              className="tool-primary"
-              onClick={() => navigate('course', 'fundamentos')}
-            >
-              Começar Fundamentos
-            </button>
-            <button
-              className="tool-secondary"
-              onClick={() =>
-                navigate('kits', undefined, 0, false, 'preparo?painel=kit')
-              }
-            >
-              Ver kit essencial
-            </button>
-          </div>
-        </section>
+          <button
+            id="academy-first-lesson"
+            className="tool-secondary"
+            onClick={() =>
+              navigate(
+                'course',
+                resumeLesson ? resumeCourse?.id : 'fundamentos',
+                resumeIndex ?? 0,
+              )
+            }
+          >
+            {resumeLesson ? 'Continuar de onde parei' : 'Começar Fundamentos'}
+          </button>
+        </SectionCallout>
       )}
       {view === 'home' && (
-        <AcademySearch
-          onOpen={(hash) => {
-            history.replaceState(
-              { ...history.state, academyFocusId: 'academy-search-input' },
-              '',
-            );
-            history.pushState(
-              { academyReturn: { label: 'Voltar à busca' } },
-              '',
-              hash,
-            );
-            setRoute(readRoute());
-            requestAnimationFrame(() =>
-              (tipHeading.current ?? sectionHeading.current)?.focus(),
-            );
-          }}
-        />
-      )}
-      {view === 'home' && (
-        <section className="academy-modules" aria-label="Módulos da Academia">
-          <button
-            type="button"
-            ref={firstModule}
-            className="academy-module academy-module-courses"
-            onClick={() => navigate('courses')}
-          >
-            <GraduationCap size={24} aria-hidden="true" />
-            <span>
-              <strong>Cursos</strong>
-              <small>Do primer às técnicas de luz, sombra e volume.</small>
-            </span>
-            <ChevronRight size={18} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="academy-module academy-module-library"
-            onClick={() => navigate('library')}
-          >
-            <BookOpen size={24} aria-hidden="true" />
-            <span>
-              <strong>Biblioteca</strong>
-              <small>Guias de pintura em PDF.</small>
-            </span>
-            <ChevronRight size={18} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="academy-module academy-module-tips"
-            onClick={() => navigate('tips')}
-          >
-            <Brush size={24} aria-hidden="true" />
-            <span>
-              <strong>Dicas práticas</strong>
-              <small>Aerógrafo, pincéis, diluição e preparo da peça.</small>
-            </span>
-            <ChevronRight size={18} aria-hidden="true" />
-          </button>
-
-          {(Object.keys(workshopSections) as WorkshopSection[]).map(
-            (section) => {
-              const Icon = workshopIcons[section];
-              const { title, description } = workshopSections[section];
-              return (
-                <button
-                  type="button"
-                  key={section}
-                  className={`academy-module academy-module-${section}`}
-                  onClick={() => navigate(section)}
-                >
-                  <Icon size={24} aria-hidden="true" />
-                  <span>
-                    <strong>{title}</strong>
-                    <small>{description}</small>
-                  </span>
-                  <ChevronRight size={18} aria-hidden="true" />
-                </button>
-              );
-            },
+        <MediaGrid columns={4} aria-label="Módulos da Academia" role="region">
+          {modules.map(
+            ({ view: destination, title, description, image }, index) => (
+              <MediaCard
+                key={destination}
+                id={'academy-module-' + destination}
+                ref={index === 0 ? firstModule : undefined}
+                data-module={destination}
+                onClick={() => navigate(destination)}
+                image={image}
+                title={title}
+                description={description}
+              />
+            ),
           )}
-        </section>
+        </MediaGrid>
       )}
       {view === 'courses' && (
         <section className="tool-surface academy-roadmap">
-          <h2 ref={sectionHeading} tabIndex={-1}>
-            Cursos
-          </h2>
-          <p>Comece pelos fundamentos e escolha a técnica que quer praticar.</p>
-          <ol>
+          <div className="academy-roadmap-header">
+            <div>
+              <h2 ref={sectionHeading} tabIndex={-1}>
+                Cursos
+              </h2>
+              <p>
+                Trilhas ordenadas em vídeo para evoluir da primeira peça às
+                técnicas avançadas.
+              </p>
+            </div>
+          </div>
+          <ol className="academy-course-grid">
             {courses.map((item) => {
               const cover = item.lessons.find(
                 (entry) => entry.id === item.coverLesson,
@@ -386,6 +437,9 @@ export function Academy({
               const videoCount = item.lessons.filter(
                 (entry) => entry.video,
               ).length;
+              const progressPct = Math.round(
+                (finished / item.lessons.length) * 100,
+              );
               return (
                 <li key={item.id}>
                   <button
@@ -394,28 +448,42 @@ export function Academy({
                     onClick={() => navigate('course', item.id)}
                   >
                     {cover && (
-                      <img
-                        className="academy-course-cover"
-                        src={thumbnail(cover.id)}
-                        loading="lazy"
-                        decoding="async"
-                        alt=""
-                      />
+                      <div className="academy-course-thumb">
+                        <VideoCover
+                          className="academy-course-cover"
+                          id={cover.id}
+                        />
+                        <span className="academy-course-badge" aria-hidden="true">
+                          {videoCount} vídeos
+                        </span>
+                      </div>
                     )}
-                    <span>
+                    <span className="academy-course-body">
                       <strong>{item.title}</strong>
-                      <small>{item.description}</small>
-                      <small>
-                        {item.level} · {videoCount} vídeos
+                      <small className="academy-course-desc">
+                        {item.description}
                       </small>
-                      <small>
-                        {finished} de {item.lessons.length}{' '}
-                        {item.lessons.length === 1
-                          ? 'aula vista'
-                          : 'aulas vistas'}
-                      </small>
+                      <span className="academy-course-meta">
+                        <span>{item.level}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {finished} de {item.lessons.length}{' '}
+                          {item.lessons.length === 1
+                            ? 'aula vista'
+                            : 'aulas vistas'}
+                        </span>
+                      </span>
+                      <span className="academy-course-progress" aria-hidden="true">
+                        <span
+                          className="academy-course-progress-fill"
+                          style={{ width: `${progressPct}%` }}
+                        />
+                      </span>
+                      <span className="academy-course-cta" aria-hidden="true">
+                        {finished > 0 ? 'Continuar trilha' : 'Iniciar curso'}
+                        <ChevronRight size={16} aria-hidden="true" />
+                      </span>
                     </span>
-                    <ChevronRight size={18} aria-hidden="true" />
                   </button>
                 </li>
               );
@@ -424,14 +492,20 @@ export function Academy({
         </section>
       )}
       {view === 'course' && (
-        <div>
-          <h2 ref={sectionHeading} tabIndex={-1}>
-            {course.title}
-          </h2>
+        <div className="academy-course-topbar">
+          <div className="academy-course-heading">
+            <h2 ref={sectionHeading} tabIndex={-1}>
+              {course.title}
+            </h2>
+            <span className="academy-course-pill" aria-hidden="true">
+              Aula {String(lessonIndex + 1).padStart(2, '0')} /{' '}
+              {String(course.lessons.length).padStart(2, '0')}
+            </span>
+          </div>
           {course.id === 'fundamentos' && (
             <a
               className="academy-video-link"
-              href="#academia/materiais/preparo?painel=kit"
+              href="/academia/materiais/preparo?painel=kit"
               onClick={(event) => {
                 if (
                   event.ctrlKey ||
@@ -466,111 +540,96 @@ export function Academy({
               : 'tool-surface academy-workshop'
           }
         >
-          <h2 ref={sectionHeading} tabIndex={-1}>
-            {workshopSections[view].title}
-          </h2>
+          <div className="academy-workshop-header">
+            <h2 ref={sectionHeading} tabIndex={-1}>
+              {workshopSections[view].title}
+            </h2>
+            {view === 'projects' && (
+              <button
+                type="button"
+                className="tool-secondary"
+                onClick={() => navigate('practice')}
+              >
+                Treinos de pintura
+              </button>
+            )}
+          </div>
           <WorkshopContent section={view} onRoadmapLesson={openRoadmapLesson} />
         </section>
       )}
       {view === 'tips' && (
         <section className="tool-surface academy-library">
-          <h2 ref={sectionHeading} tabIndex={-1}>
-            Dicas práticas
-          </h2>
+          <div className="academy-workshop-header">
+            <h2 ref={sectionHeading} tabIndex={-1}>
+              Dicas práticas
+            </h2>
+            <button
+              type="button"
+              className="tool-secondary"
+              onClick={() => navigate('library')}
+            >
+              Biblioteca de PDFs
+            </button>
+          </div>
           <BenchGuides />
         </section>
       )}
       {view === 'course' && (
         <div className="academy-layout">
           <section className="tool-surface academy-lesson academy-watch">
-            <h2 ref={tipHeading} tabIndex={-1}>
-              {lesson.title}
-            </h2>
             {video && (
-              <>
-                <div className="academy-video">
-                  {playingVideo === video.id ? (
-                    <iframe
-                      title={video.title}
-                      src={
-                        'https://www.youtube-nocookie.com/embed/' +
-                        video.id +
-                        '?autoplay=1'
-                      }
-                      allow="autoplay; encrypted-media; picture-in-picture"
-                      allowFullScreen
-                      referrerPolicy="strict-origin-when-cross-origin"
-                    />
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setPlayingVideo(video.id)}
-                    >
-                      <img src={thumbnail(video.id)} decoding="async" alt="" />
-                      <span className="academy-play-icon">
-                        <Play size={23} aria-hidden="true" />
-                      </span>
-                      <strong>Assistir ao vídeo</strong>
-                    </button>
-                  )}
-                </div>
-                <p className="academy-video-credit">
-                  {video.creator} ·{' '}
-                  {video.language === 'pt-BR'
-                    ? 'Português (Brasil)'
-                    : video.language === 'en'
-                      ? 'Inglês'
-                      : 'Italiano'}{' '}
-                  · {video.level}
-                </p>
-                <a
-                  className="academy-video-link"
-                  href={'https://www.youtube.com/watch?v=' + video.id}
-                >
-                  Abrir vídeo original no YouTube{' '}
-                  <ArrowUpRight size={15} aria-hidden="true" />
-                </a>
-              </>
+              <div className="academy-video">
+                {playingVideo === video.id ? (
+                  <iframe
+                    title={video.title}
+                    src={youtubeEmbedUrl(video.id)}
+                    allow="autoplay; encrypted-media; picture-in-picture"
+                    allowFullScreen
+                    referrerPolicy="strict-origin-when-cross-origin"
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setPlayingVideo(video.id)}
+                  >
+                    <VideoCover id={video.id} />
+                    <span className="academy-play-icon">
+                      <Play size={23} aria-hidden="true" />
+                    </span>
+                    <strong>Assistir ao vídeo</strong>
+                  </button>
+                )}
+              </div>
             )}
-            <div className="academy-practice" key={id}>
-              {lesson.colors && (
-                <ul className="academy-palette" aria-label="Cores sugeridas">
-                  {lesson.colors.map((hex) => (
-                    <li key={hex}>
-                      <button
-                        className="swatch-action"
-                        aria-label={`Buscar tinta ${hex}`}
-                        onClick={() => onFind(hex)}
-                      >
-                        <span
-                          className="swatch-block"
-                          style={{ background: hex }}
-                          aria-hidden="true"
-                        />
-                        <small>
-                          {hex} <ArrowUpRight size={15} aria-hidden="true" />
-                        </small>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {currentTool && (
-                <button
-                  type="button"
-                  className="tool-secondary"
-                  onClick={currentTool.action}
-                >
-                  {currentTool.label}{' '}
-                  <ArrowUpRight size={16} aria-hidden="true" />
-                </button>
-              )}
-              {lesson.resources && (
-                <ResourceLinks resources={lesson.resources} />
-              )}
+            <div className="academy-player-header">
+              <div className="academy-player-title">
+                <h2 ref={tipHeading} tabIndex={-1}>
+                  {lesson.title}
+                </h2>
+                {video && (
+                  <div className="academy-player-meta">
+                    <p className="academy-video-credit">
+                      {video.creator} ·{' '}
+                      {video.language === 'pt-BR'
+                        ? 'Português (Brasil)'
+                        : video.language === 'en'
+                          ? 'Inglês'
+                          : 'Italiano'}{' '}
+                      · {video.level}
+                    </p>
+                    <a
+                      className="academy-video-link"
+                      href={youtubeWatchUrl(video.id)}
+                    >
+                      Abrir vídeo original no YouTube{' '}
+                      <ArrowUpRight size={15} aria-hidden="true" />
+                    </a>
+                  </div>
+                )}
+              </div>
               <div className="academy-lesson-actions">
                 <button
-                  className="tool-primary"
+                  className={done.includes(id) ? 'tool-secondary' : 'tool-primary'}
                   aria-pressed={done.includes(id)}
                   onClick={toggle}
                 >
@@ -586,18 +645,95 @@ export function Academy({
                 {nextLesson && (
                   <button
                     type="button"
-                    className="tool-secondary"
+                    className={
+                      done.includes(id) ? 'tool-primary' : 'tool-secondary'
+                    }
                     onClick={() => chooseTip(course.id, lessonIndex + 1)}
                   >
-                    Próxima aula
+                    Próxima aula · {nextLesson.title}
                     <ChevronRight size={17} aria-hidden="true" />
                   </button>
                 )}
               </div>
             </div>
+            <div className="academy-lesson-guide">
+              <div className="academy-lesson-block">
+                <strong className="academy-block-label">Resumo da aula</strong>
+                <p>{lesson.summary}</p>
+              </div>
+              <div className="academy-lesson-block">
+                <strong className="academy-block-label">
+                  Prática na bancada
+                </strong>
+                <p>{lesson.drill}</p>
+              </div>
+            </div>
+            {(lesson.colors || currentTool || lesson.resources) && (
+              <div className="academy-practice" key={id}>
+                {lesson.colors && (
+                  <div className="academy-lesson-block">
+                    <strong className="academy-block-label">
+                      Paleta da aula
+                    </strong>
+                    <ul
+                      className="academy-palette"
+                      aria-label="Cores sugeridas"
+                    >
+                      {lesson.colors.map((hex) => (
+                        <li key={hex}>
+                          <button
+                            className="swatch-action"
+                            aria-label={`Buscar tinta ${hex}`}
+                            onClick={() => onFind(hex)}
+                          >
+                            <span
+                              className="swatch-block"
+                              style={{ background: hex }}
+                              aria-hidden="true"
+                            />
+                            <small>
+                              {hex}{' '}
+                              <ArrowUpRight size={15} aria-hidden="true" />
+                            </small>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {currentTool && (
+                  <div className="academy-lesson-block">
+                    <strong className="academy-block-label">
+                      Prática no laboratório
+                    </strong>
+                    <button
+                      type="button"
+                      className="tool-secondary"
+                      onClick={currentTool.action}
+                    >
+                      {currentTool.label}{' '}
+                      <ArrowUpRight size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+                {lesson.resources && (
+                  <div className="academy-lesson-block">
+                    <strong className="academy-block-label">
+                      Material complementar
+                    </strong>
+                    <ResourceLinks resources={lesson.resources} />
+                  </div>
+                )}
+              </div>
+            )}
           </section>
-          <section className="tool-surface academy-lesson-list">
-            <h2>Conteúdo do curso</h2>
+          <aside className="tool-surface academy-lesson-list">
+            <div className="academy-playlist-head">
+              <h2>Conteúdo do curso</h2>
+              <span className="academy-playlist-pct" aria-hidden="true">
+                {Math.round((viewed / course.lessons.length) * 100)}%
+              </span>
+            </div>
             <progress
               value={viewed}
               max={course.lessons.length}
@@ -609,28 +745,38 @@ export function Academy({
             <ol>
               {course.lessons.map((item, index) => {
                 const finished = done.includes(course.id + '/' + item.id);
+                const active = item.id === lesson.id;
                 return (
                   <li key={item.id}>
                     <button
-                      aria-current={item.id === lesson.id ? 'step' : undefined}
+                      aria-current={active ? 'step' : undefined}
                       onClick={() => chooseTip(course.id, index)}
                     >
-                      {finished ? (
-                        <Check size={19} aria-hidden="true" />
-                      ) : (
-                        <BookOpen size={19} aria-hidden="true" />
-                      )}
-                      <span>
-                        {item.title}
-                        {finished && <span className="sr-only">, vista</span>}
+                      <span className="academy-lesson-status" aria-hidden="true">
+                        {finished ? (
+                          <Check size={15} aria-hidden="true" />
+                        ) : active ? (
+                          <Play size={14} aria-hidden="true" />
+                        ) : (
+                          <BookOpen size={15} aria-hidden="true" />
+                        )}
                       </span>
-                      <ChevronRight size={17} aria-hidden="true" />
+                      <span className="academy-lesson-name">
+                        <span className="academy-lesson-num" aria-hidden="true">
+                          {String(index + 1).padStart(2, '0')}
+                        </span>
+                        <span>
+                          {item.title}
+                          {finished && <span className="sr-only">, vista</span>}
+                        </span>
+                      </span>
+                      <ChevronRight size={16} aria-hidden="true" />
                     </button>
                   </li>
                 );
               })}
             </ol>
-          </section>
+          </aside>
         </div>
       )}
     </div>

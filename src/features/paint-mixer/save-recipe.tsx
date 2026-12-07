@@ -4,7 +4,7 @@ import { useStudioNotice } from '../../ui/studio-notice';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Bookmark } from 'lucide-react';
 import type { Preparation } from '../../domain/color/dilution';
-import type { RecipePaint } from '../../domain/color/saved-recipe';
+import { recipePaint, type RecipePaint } from '../../domain/color/saved-recipe';
 import { readRecipes, updateRecipes } from '../../infrastructure/recipe-store';
 export function SaveRecipe({
   paints,
@@ -34,14 +34,15 @@ export function SaveRecipe({
     if (!active && dialog.current?.open) dialog.current.close();
   }, [active]);
 
-  const [storageError] = useState(() => {
+  const [storageError, setStorageError] = useState(false);
+  function checkStorage() {
     try {
       readRecipes();
-      return false;
+      setStorageError(false);
     } catch {
-      return true;
+      setStorageError(true);
     }
-  });
+  }
   return (
     <div className="mix-save">
       <button
@@ -50,6 +51,7 @@ export function SaveRecipe({
         aria-haspopup="dialog"
         onClick={() => {
           setError('');
+          checkStorage();
           dialog.current?.showModal();
           nameInput.current?.focus();
         }}
@@ -76,25 +78,7 @@ export function SaveRecipe({
                   id: crypto.randomUUID(),
                   name: name.trim(),
                   applicationNote: applicationNote.trim() || undefined,
-                  paints: paints.map(
-                    ({
-                      name,
-                      brand,
-                      hex,
-                      drops,
-                      tintingStrength,
-                      code,
-                      range,
-                    }) => ({
-                      name,
-                      brand,
-                      hex,
-                      drops,
-                      tintingStrength,
-                      code,
-                      range,
-                    }),
-                  ),
+                  paints: paints.map(recipePaint),
                   thinner,
                   preparation,
                   primer,
@@ -134,8 +118,8 @@ export function SaveRecipe({
           </label>
           {storageError && (
             <p role="alert">
-              Receitas locais indisponíveis. Os dados existentes não serão
-              sobrescritos.
+              Receitas locais indisponíveis. Abra Meu ateliê para baixar os
+              dados originais e recuperar as receitas válidas.
             </p>
           )}
           {error && <p role="alert">{error}</p>}

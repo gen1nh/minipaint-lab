@@ -23,6 +23,24 @@ export const publicPages = {
     description:
       'Encontre vídeos gratuitos de pintura de figuras de anime, miniaturas realistas e fantasia e wargame.',
   },
+  '/buscar': {
+    title: 'Buscar aulas e projetos | Pincel Guia',
+    heading: 'Buscar no Pincel Guia',
+    description:
+      'Encontre aulas, guias em PDF e projetos de pintura de miniaturas.',
+  },
+  '/orcamento': {
+    title: 'Orçamento de miniaturas | Pincel Guia',
+    heading: 'Orçamento de miniaturas',
+    description:
+      'Calcule seus gastos e prepare uma proposta em PDF para o cliente.',
+  },
+  '/custos-de-materiais': {
+    title: 'Calculadora de custos de materiais | Pincel Guia',
+    heading: 'Custos de materiais por peça',
+    description:
+      'Calcule o custo de resina, tinta e outros insumos por peça e por lote.',
+  },
   '/laboratorio': {
     title: 'Laboratório de cores para miniaturas | Pincel Guia',
     heading: 'Laboratório de cores para miniaturas',
@@ -46,5 +64,10 @@ export const publicPages = {
     heading: 'Cel shading para miniaturas',
     description:
       'Crie tons de luz e sombra para uma miniatura estilo anime e teste as cores por região.',
+  },
+  '/meu-atelie': {
+    title: 'Meu ateliê | Pincel Guia',
+    heading: 'Meu ateliê',
+    description: 'Salve, compare e faça backup das suas receitas de tinta.',
   },
 } as const;

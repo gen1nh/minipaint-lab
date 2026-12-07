@@ -1,3 +1,11 @@
+import {
+  navigateStudio,
+  onStudioBack,
+  readStudioHistory,
+  readStudioPath,
+  updateStudioHistory,
+} from '../infrastructure/studio-navigation';
+import { readMixDraft, writeMixDraft } from '../infrastructure/mix-draft-store';
 import type { PrimerSetup } from '../domain/color/primer';
 import { ConfirmDialog } from '../ui/studio-dialog';
 import { StudioNoticeProvider } from '../ui/studio-notice';
@@ -11,16 +19,23 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Sun, Moon, ArrowLeft } from 'lucide-react';
+import { ArrowUpRight, ReceiptText, Search } from 'lucide-react';
+import { MotionConfig, motion } from 'motion/react';
 import type { Preparation } from '../domain/color/dilution';
 import type { RecipePaint } from '../domain/color/saved-recipe';
-import { StudioHome } from './studio-home';
 import './workspace.css';
 import { publicPages } from './public-pages';
+import { applyPageMetadata } from '../infrastructure/page-metadata';
 import { StudioShortcuts, type LabTool } from './studio-shortcuts';
+import { PageBackButton } from '../ui/page-back';
+import { StudioCursor } from '../ui/studio-cursor';
 import { StudioHeading } from '../ui/studio-heading';
 
-type Page = 'home' | 'laboratory' | 'academy' | LabTool;
+type Page =
+  'home' | 'laboratory' | 'academy' | 'search' | 'not-found' | LabTool;
+const StudioHome = lazy(() =>
+  import('./studio-home').then(({ StudioHome }) => ({ default: StudioHome })),
+);
 const Academy = lazy(() =>
   import('../features/academy/academy').then(({ Academy }) => ({
     default: Academy,
@@ -46,6 +61,16 @@ const CelShading = lazy(() =>
     default: CelShading,
   })),
 );
+const AcademySearch = lazy(() =>
+  import('../features/academy/academy-search').then(({ AcademySearch }) => ({
+    default: AcademySearch,
+  })),
+);
+const MaterialCosts = lazy(() =>
+  import('../features/material-costs/material-costs').then(
+    ({ MaterialCosts }) => ({ default: MaterialCosts }),
+  ),
+);
 const pages = {
   home: '',
   laboratory: 'laboratorio',
@@ -54,23 +79,40 @@ const pages = {
   colors: 'encontrar-cores',
   cel: 'cel-shading',
   atelier: 'meu-atelie',
+  costs: 'orcamento',
+  search: 'buscar',
+  'not-found': '404',
 } satisfies Record<Page, string>;
+const routeHref = (target: Page) => '/' + pages[target];
+const footerDestinations = [
+  { page: 'academy', label: 'Academia' },
+  { page: 'laboratory', label: 'Laboratório' },
+  { page: 'costs', label: 'Orçamento' },
+  { page: 'search', label: 'Buscar' },
+] as const;
+const communityLinks = [
+  {
+    label: 'Instagram (@gen1nh)',
+    href: 'https://www.instagram.com/gen1nh/',
+  },
+  {
+    label: 'GitHub (@gen1nh)',
+    href: 'https://github.com/gen1nh',
+  },
+  {
+    label: 'Projeto DragonFruit · Open Resin Alliance',
+    href: 'https://github.com/Open-Resin-Alliance/DragonFruit',
+  },
+] as const;
 function readPage(): Page {
-  const segment = (location.hash.slice(1) || location.pathname.slice(1)).split(
-    '/',
-  )[0];
+  const path = readStudioPath().split('?')[0]!.replace(/\/+$/, '');
+  const [segment, nested] = path.split('/');
+  if (nested !== undefined && segment !== 'academia') return 'not-found';
+  if (segment === 'custos-de-materiais') return 'costs';
   return (
     (Object.keys(pages) as Page[]).find((page) => pages[page] === segment) ??
-    'home'
+    'not-found'
   );
-}
-const themeKey = 'minipaint:theme';
-function readTheme(): 'dark' | 'light' {
-  try {
-    return localStorage.getItem(themeKey) === 'light' ? 'light' : 'dark';
-  } catch {
-    return 'dark';
-  }
 }
 export function App() {
   const [page, setPage] = useState(readPage);
@@ -83,36 +125,37 @@ export function App() {
     const pagePath = (
       page === 'home' ? '/' : '/' + pages[page]
     ) as keyof typeof publicPages;
-    document.title =
-      (publicPages[titlePath] ?? publicPages[pagePath])?.title ??
-      'Meu ateliê | Pincel Guia';
+    const entry =
+      page === 'not-found'
+        ? {
+            title: 'Página indisponível | Pincel Guia',
+            description:
+              'Esse endereço não corresponde a uma página publicada no Pincel Guia.',
+          }
+        : (publicPages[titlePath] ?? publicPages[pagePath]);
+    applyPageMetadata(entry?.title ?? 'Pincel Guia', entry?.description);
   }, [page]);
   const [visited, setVisited] = useState(() => new Set([page]));
-  const [autoSearch, setAutoSearch] = useState(false);
   const [primerRequest, setPrimerRequest] = useState(0);
   const [initialPrimer, setInitialPrimer] = useState<PrimerSetup>();
-  const [searchVersion, setSearchVersion] = useState(0);
   const [initialPaints, setInitialPaints] = useState<
       RecipePaint[] | undefined
     >(),
     [initialPreparation, setInitialPreparation] = useState<Preparation>(),
     [initialThinner, setInitialThinner] = useState(0),
-    [mixVersion, setMixVersion] = useState(0),
-    [target, setTarget] = useState('#d46b26');
-  const [theme, setTheme] = useState(readTheme);
+    [mixVersion, setMixVersion] = useState(0);
+  const [draft, setDraft] = useState(readMixDraft);
+  const [colorRequest, setColorRequest] = useState<{
+    hex: string;
+    automatic: boolean;
+    context?: string;
+    drops?: number;
+  }>();
   const inLabTool =
     page === 'lab' || page === 'colors' || page === 'cel' || page === 'atelier';
-  useEffect(() => {
-    try {
-      localStorage.setItem(themeKey, theme);
-    } catch {
-      // Theme still works during this session if storage is unavailable.
-    }
-  }, [theme]);
-  const mixDirty = useRef(false);
+  const mixDirty = useRef(Boolean(draft));
   const [pendingMix, setPendingMix] = useState<(() => void) | null>(null);
   const main = useRef<HTMLElement>(null);
-  const workspace = useRef<HTMLDivElement>(null);
   const focusHeading = useRef(false);
   useEffect(() => {
     const restore = () => {
@@ -122,8 +165,7 @@ export function App() {
       setVisited((current) => new Set([...current, next]));
       setPage(next);
     };
-    window.addEventListener('popstate', restore);
-    return () => window.removeEventListener('popstate', restore);
+    return onStudioBack(restore);
   }, []);
   useLayoutEffect(() => {
     if (!focusHeading.current) return;
@@ -135,8 +177,14 @@ export function App() {
       );
       if (!heading) return false;
       focusHeading.current = false;
-      heading.focus({ preventScroll: true });
-      window.scrollTo(0, 0);
+      const id = readStudioHistory().returnFocus;
+      const trigger =
+        typeof id === 'string' ? document.getElementById(id) : null;
+      if (trigger?.getClientRects().length) trigger.focus();
+      else {
+        heading.focus({ preventScroll: true });
+        window.scrollTo(0, 0);
+      }
       return true;
     }
     if (focusDestination()) return;
@@ -151,31 +199,44 @@ export function App() {
     });
     return () => observer.disconnect();
   });
-  function go(next: Page) {
+  function go(
+    next: Page,
+    returnFocus?: string,
+    destination?: string,
+    contextual = true,
+  ) {
     if (next === page) {
       if (next === 'academy') {
-        const route = location.hash.slice(1) || location.pathname.slice(1);
-        if (route.replace(/\/$/, '') !== 'academia') location.hash = 'academia';
+        const route = readStudioPath();
+        if (route.replace(/\/$/, '') !== 'academia') {
+          navigateStudio('/academia');
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        }
       }
       window.scrollTo(0, 0);
       return;
     }
-    const hash = pages[next];
+    const path = destination ?? pages[next];
     const returnLabels: Partial<Record<Page, string>> = {
+      home: 'Voltar ao início',
+      laboratory: 'Voltar ao laboratório',
+      costs: 'Voltar ao orçamento',
       academy: 'Voltar à aula',
       lab: 'Voltar à mistura',
       cel: 'Voltar ao cel shading',
       colors: 'Voltar à busca de cores',
       atelier: 'Voltar ao ateliê',
     };
-    const toolReturn = ['lab', 'colors', 'cel', 'atelier'].includes(next)
-      ? returnLabels[page]
-      : undefined;
-    history.pushState(
-      toolReturn ? { toolReturn } : null,
-      '',
-      '/' + location.search + (hash ? '#' + hash : ''),
-    );
+    const originLabel = contextual ? returnLabels[page] : undefined;
+    const state =
+      originLabel && next === 'academy' && destination
+        ? { academyReturn: { label: originLabel } }
+        : originLabel &&
+            ['lab', 'colors', 'cel', 'atelier', 'costs'].includes(next)
+          ? { toolReturn: originLabel }
+          : null;
+    if (returnFocus) updateStudioHistory({ returnFocus });
+    navigateStudio('/' + path, state);
     focusHeading.current = true;
     setVisited((current) => new Set([...current, next]));
     setPage(next);
@@ -190,7 +251,7 @@ export function App() {
     )
       return;
     event.preventDefault();
-    go(next);
+    go(next, undefined, undefined, false);
   }
   function openMix(
     paints: RecipePaint[],
@@ -199,115 +260,183 @@ export function App() {
     primer?: PrimerSetup,
   ) {
     function apply() {
+      try {
+        writeMixDraft();
+      } catch {
+        /* The replacement still applies to this session. */
+      }
+      setDraft(undefined);
       setInitialPaints(paints);
       setInitialThinner(thinner);
       setInitialPreparation(preparation);
       setInitialPrimer(primer);
       setPrimerRequest(0);
       setMixVersion((version) => version + 1);
-      go('lab');
+      go('lab', page === 'colors' ? 'color-search-results' : undefined);
     }
     if (mixDirty.current) setPendingMix(() => apply);
     else apply();
   }
-  const find = (hex: string, automatic = false) => {
-    setAutoSearch(automatic);
-    setTarget(hex);
-    setSearchVersion((value) => value + 1);
-    go('colors');
+  const find = (
+    hex: string,
+    automatic = false,
+    context?: string,
+    returnFocus?: string,
+  ) => {
+    setColorRequest({ hex, automatic, context });
+    go('colors', returnFocus);
   };
+  const navItems = [
+    {
+      target: 'home' as const,
+      href: '/',
+      current: page === 'home' ? ('page' as const) : undefined,
+      label: 'Início',
+      content: (
+        <>
+          <StudioIcon name="home" size={18} /> <span>Início</span>
+        </>
+      ),
+    },
+    {
+      target: 'academy' as const,
+      href: '/academia',
+      current: page === 'academy' ? ('page' as const) : undefined,
+      label: 'Academia',
+      content: (
+        <>
+          <StudioIcon name="book" size={18} />
+          <span>Academia</span>
+        </>
+      ),
+    },
+    {
+      target: 'laboratory' as const,
+      href: '/laboratorio',
+      current:
+        page === 'laboratory'
+          ? ('page' as const)
+          : inLabTool
+            ? ('location' as const)
+            : undefined,
+      label: 'Laboratório de cores',
+      content: (
+        <>
+          <StudioIcon name="palette" size={18} />
+          <span>
+            Laboratório<span className="nav-label-extended"> de cores</span>
+          </span>
+        </>
+      ),
+    },
+    {
+      target: 'costs' as const,
+      href: '/orcamento',
+      current: page === 'costs' ? ('page' as const) : undefined,
+      label: 'Orçamento',
+      content: (
+        <>
+          <ReceiptText size={18} aria-hidden="true" /> <span>Orçamento</span>
+        </>
+      ),
+    },
+    {
+      target: 'search' as const,
+      href: '/buscar',
+      current: page === 'search' ? ('page' as const) : undefined,
+      label: 'Buscar',
+      content: (
+        <>
+          <Search size={18} aria-hidden="true" /> <span>Buscar</span>
+        </>
+      ),
+    },
+  ];
+
   return (
-    <div ref={workspace} className="studio workspace" data-theme={theme}>
-      <StudioNoticeProvider>
-        <a
-          className="skip-to-content"
-          href="#conteudo"
-          tabIndex={0}
-          onClick={(event) => {
-            event.preventDefault();
-            main.current?.focus();
-          }}
-        >
-          Ir para o conteúdo
-        </a>
-        <aside>
-          <div className="workspace-brand">
-            <strong className="brand">
-              <img src="/minipaint-mark.svg" alt="" width="32" height="32" />{' '}
-              Pincel Guia
-            </strong>
-          </div>
-          <nav aria-label="Principal">
-            <a
-              aria-current={page === 'home' ? 'page' : undefined}
-              href="/"
-              onClick={(event) => followPage(event, 'home')}
-            >
-              <StudioIcon name="home" size={19} /> Início
-            </a>
-            <a
-              aria-current={page === 'academy' ? 'page' : undefined}
-              aria-label="Academia"
-              href="/academia"
-              onClick={(event) => followPage(event, 'academy')}
-            >
-              <StudioIcon name="book" size={19} />
-              <span>Academia</span>
-            </a>
-            <a
-              aria-label="Laboratório de cores"
-              aria-current={
-                page === 'laboratory'
-                  ? 'page'
-                  : inLabTool
-                    ? 'location'
-                    : undefined
-              }
-              href="/laboratorio"
-              onClick={(event) => followPage(event, 'laboratory')}
-            >
-              <StudioIcon name="palette" size={19} />
-              <span>
-                Laboratório<span className="nav-label-extended"> de cores</span>
-              </span>
-            </a>
-          </nav>
-          <button
-            className="theme-toggle"
-            aria-label="Alternar tema"
-            aria-pressed={theme === 'dark'}
-            onClick={() => {
-              const container = workspace.current;
-              container?.setAttribute('data-theme-switch', '');
-              setTheme((current) => (current === 'dark' ? 'light' : 'dark'));
-              requestAnimationFrame(() =>
-                requestAnimationFrame(() =>
-                  container?.removeAttribute('data-theme-switch'),
-                ),
-              );
+    <MotionConfig reducedMotion="user">
+      <div className="studio workspace">
+        <StudioCursor />
+        <StudioNoticeProvider>
+          <a
+            className="skip-to-content"
+            href="#conteudo"
+            tabIndex={0}
+            onClick={(event) => {
+              event.preventDefault();
+              main.current?.focus();
             }}
           >
-            {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}{' '}
-            <span>Alternar tema</span>
-          </button>
-        </aside>
+            Ir para o conteúdo
+          </a>
+          <header className="studio-bar">
+            <div className="workspace-brand">
+              <a
+                className="brand"
+                href="/"
+                onClick={(event) => followPage(event, 'home')}
+              >
+                <img src="/minipaint-mark.svg" alt="" width="32" height="32" />{' '}
+                <span>
+                  Pincel <em>Guia</em>
+                </span>
+              </a>
+            </div>
+            <nav className="studio-navigation" aria-label="Principal">
+              {navItems.map((item) => (
+                <a
+                  key={item.target}
+                  href={item.href}
+                  aria-label={item.label}
+                  aria-current={item.current}
+                  onClick={(event) => followPage(event, item.target)}
+                >
+                  {item.current && (
+                    <motion.span
+                      className="studio-nav-pill"
+                      data-kind={item.current}
+                      aria-hidden="true"
+                      initial={{ scale: 0.92 }}
+                      animate={{ scale: 1 }}
+                      transition={{
+                        type: 'spring',
+                        stiffness: 520,
+                        damping: 34,
+                      }}
+                    />
+                  )}
+                  <span className="studio-nav-label">{item.content}</span>
+                </a>
+              ))}
+            </nav>
+            <motion.button
+              type="button"
+              className="tool-primary studio-bar-cta"
+              onClick={() => go('lab')}
+              whileHover={{ y: -1 }}
+              whileTap={{ scale: 0.98 }}
+            >
+              {draft ? 'Retomar mistura' : 'Misturar'}
+            </motion.button>
+          </header>
         <main
           ref={main}
           id="conteudo"
           className="workspace-content"
           tabIndex={-1}
         >
-          {inLabTool && (
-            <button
-              className="tool-secondary page-back"
+          {(inLabTool ||
+            (page === 'costs' && readStudioHistory().toolReturn)) && (
+            <PageBackButton
+              label={
+                readStudioHistory().toolReturn ??
+                (inLabTool ? 'Voltar ao laboratório' : 'Voltar ao início')
+              }
               onClick={() => {
-                if (history.state?.toolReturn) history.back();
-                else go('laboratory');
+                if (readStudioHistory().toolReturn) history.back();
+                else go(inLabTool ? 'laboratory' : 'home');
               }}
-            >
-              <ArrowLeft size={17} aria-hidden="true" />
-              {history.state?.toolReturn ?? 'Laboratório de cores'}
-            </button>
+            />
           )}
           <Suspense fallback={<p role="status">Carregando ferramenta…</p>}>
             {visited.has('lab') && (
@@ -317,6 +446,12 @@ export function App() {
                   active={page === 'lab'}
                   onDirtyChange={(dirty) => {
                     mixDirty.current = dirty;
+                  }}
+                  restoredDraft={draft}
+                  onDraftChange={setDraft}
+                  onCorrect={(hex, drops) => {
+                    setColorRequest({ hex, drops, automatic: false });
+                    go('colors', 'correct-current-mix');
                   }}
                   initialPaints={initialPaints}
                   initialThinner={initialThinner}
@@ -328,60 +463,195 @@ export function App() {
             )}
             {visited.has('colors') && (
               <div className="page-panel" hidden={page !== 'colors'}>
-                <ColorTools
-                  key={searchVersion}
-                  initialTarget={target}
-                  autoSearch={autoSearch}
-                  onMix={openMix}
-                />
+                <ColorTools request={colorRequest} onMix={openMix} />
               </div>
             )}
             {visited.has('cel') && (
               <div className="page-panel" hidden={page !== 'cel'}>
-                <CelShading onFind={(hex) => find(hex, true)} />
+                <CelShading
+                  onFind={(hex, context, trigger) =>
+                    find(hex, true, context, trigger)
+                  }
+                />
               </div>
             )}
-            {page === 'home' ? (
-              <StudioHome
-                onLab={() => go('laboratory')}
-                onAcademy={() => go('academy')}
-                onFind={find}
-                onOpen={go}
-              />
+            {visited.has('costs') && (
+              <div className="page-panel" hidden={page !== 'costs'}>
+                <MaterialCosts active={page === 'costs'} />
+              </div>
+            )}
+            {page === 'not-found' ? (
+              <motion.div
+                key="not-found"
+                className="page-transition-stage"
+                initial={{ scale: 0.992 }}
+                animate={{ scale: 1 }}
+                transition={{ duration: 0.16, ease: 'easeOut' }}
+              >
+                <StudioHeading
+                  title="Página indisponível"
+                  description="Confira o endereço ou volte ao início."
+                >
+                  <a
+                    className="tool-secondary"
+                    href="/"
+                    onClick={(event) => followPage(event, 'home')}
+                  >
+                    Voltar ao início
+                  </a>
+                </StudioHeading>
+              </motion.div>
+            ) : page === 'home' ? (
+              <motion.div
+                key="home"
+                className="page-transition-stage"
+                initial={{ scale: 0.992 }}
+                animate={{ scale: 1 }}
+                transition={{ duration: 0.16, ease: 'easeOut' }}
+              >
+                <StudioHome
+                  hasDraft={Boolean(draft)}
+                  onAcademy={() =>
+                    go(
+                      'academy',
+                      'home-first-lesson',
+                      'academia/primeira-miniatura',
+                    )
+                  }
+                  onFind={(hex) => find(hex, true)}
+                  onOpen={go}
+                />
+              </motion.div>
+            ) : page === 'search' ? (
+              <motion.div
+                key="search"
+                className="tool-page search-page"
+                initial={{ scale: 0.992 }}
+                animate={{ scale: 1 }}
+                transition={{ duration: 0.16, ease: 'easeOut' }}
+              >
+                <StudioHeading
+                  title="Buscar no Pincel Guia"
+                  description="Encontre uma aula, uma técnica, um projeto ou um manual."
+                />
+                <AcademySearch
+                  onOpen={(path) => {
+                    navigateStudio(path, {
+                      academyReturn: { label: 'Voltar à busca' },
+                    });
+                    window.dispatchEvent(new PopStateEvent('popstate'));
+                  }}
+                />
+              </motion.div>
             ) : page === 'laboratory' ? (
-              <div className="tool-page">
+              <motion.div
+                key="laboratory"
+                className="tool-page laboratory-page"
+                initial={{ scale: 0.992 }}
+                animate={{ scale: 1 }}
+                transition={{ duration: 0.16, ease: 'easeOut' }}
+              >
                 <StudioHeading
                   title="Laboratório de cores"
                   description="Misture tintas, explore paletas e organize suas receitas."
                 />
                 <StudioShortcuts onOpen={go} />
-              </div>
-            ) : ['lab', 'colors', 'cel'].includes(page) ? null : page ===
-              'atelier' ? (
-              <RecipeLibrary
-                onLoad={(recipe) =>
-                  openMix(
-                    recipe.paints,
-                    recipe.thinner,
-                    recipe.preparation,
-                    recipe.primer,
-                  )
-                }
-                onMix={() => go('lab')}
-              />
+              </motion.div>
+            ) : ['lab', 'colors', 'cel', 'costs'].includes(
+                page,
+              ) ? null : page === 'atelier' ? (
+              <motion.div
+                key="atelier"
+                className="page-transition-stage"
+                initial={{ scale: 0.992 }}
+                animate={{ scale: 1 }}
+                transition={{ duration: 0.16, ease: 'easeOut' }}
+              >
+                <RecipeLibrary
+                  onLoad={(recipe) =>
+                    openMix(
+                      recipe.paints,
+                      recipe.thinner,
+                      recipe.preparation,
+                      recipe.primer,
+                    )
+                  }
+                  onMix={() => go('lab')}
+                />
+              </motion.div>
             ) : (
-              <Academy
-                onFind={find}
-                onPrimer={() => {
-                  setPrimerRequest((request) => request + 1);
-                  go('lab');
-                }}
-                onShading={() => go('cel')}
-                onMixer={() => go('lab')}
-              />
+              <motion.div
+                key="academy"
+                className="page-transition-stage"
+                initial={{ scale: 0.992 }}
+                animate={{ scale: 1 }}
+                transition={{ duration: 0.16, ease: 'easeOut' }}
+              >
+                <Academy
+                  onFind={find}
+                  onPrimer={() => {
+                    setPrimerRequest((request) => request + 1);
+                    go('lab');
+                  }}
+                  onShading={() => go('cel')}
+                  onMixer={() => go('lab')}
+                />
+              </motion.div>
             )}
           </Suspense>
         </main>
+        <footer className="studio-footer">
+          <div className="studio-footer-grid">
+            <div className="studio-footer-about">
+              <a
+                className="studio-footer-brand"
+                href={routeHref('home')}
+                onClick={(event) => followPage(event, 'home')}
+              >
+                Pincel <em>Guia</em>
+              </a>
+              <p>
+                Projeto gratuito, comunitário e sem fins lucrativos para estudo
+                de pintura de miniaturas. Todos os vídeos, PDFs e catálogos
+                reúnem materiais abertos mantendo créditos, links originais e
+                direitos dos respectivos autores.
+              </p>
+            </div>
+            <div className="studio-footer-column">
+              <h2>Navegação</h2>
+              <nav aria-label="Rodapé">
+                {footerDestinations.map(({ page: target, label }) => (
+                  <a
+                    key={target}
+                    href={routeHref(target)}
+                    onClick={(event) => followPage(event, target)}
+                  >
+                    {label}
+                  </a>
+                ))}
+              </nav>
+            </div>
+            <div className="studio-footer-column">
+              <h2>Autor e comunidade</h2>
+              <p>
+                Mantido por <strong>Geninho</strong>. Conheça também o{' '}
+                <strong>DragonFruit</strong>, fatiador aberto para impressão 3D
+                em resina.
+              </p>
+              <ul className="studio-footer-links">
+                {communityLinks.map(({ label, href }) => (
+                  <li key={href}>
+                    <a href={href} target="_blank" rel="noreferrer">
+                      {label}
+                      <ArrowUpRight size={15} aria-hidden="true" />
+                      <span className="sr-only"> (abre em nova aba)</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </footer>
         <ConfirmDialog
           open={pendingMix !== null}
           title="Substituir mistura?"
@@ -395,5 +665,6 @@ export function App() {
         />
       </StudioNoticeProvider>
     </div>
+    </MotionConfig>
   );
 }
