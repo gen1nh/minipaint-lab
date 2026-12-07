@@ -101,6 +101,9 @@ export function mountCelModel(
     const center = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3());
     const extent = Math.max(size.y, size.x, size.z, 0.1);
+    camera.near = extent * 0.01;
+    camera.far = extent * 12;
+    camera.updateProjectionMatrix();
     controls.target.copy(center);
     camera.position.set(
       center.x + extent * (entry.id === 'pixiv' ? 0.1 : 0.37),
