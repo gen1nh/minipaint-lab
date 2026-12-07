@@ -75,13 +75,16 @@ function Viewport({
 
 export default function CelModelViewer({
   palettes,
+  modelId,
+  onModelChange,
 }: {
   palettes: RegionPalettes;
+  modelId: string;
+  onModelChange: (id: string) => void;
 }) {
-  const [id, setId] = useState<string>('pixiv');
   const [opened, setOpened] = useState(false);
   const [angle, setAngle] = useState(30);
-  const model = models.find((item) => item.id === id) ?? models[0];
+  const model = models.find((item) => item.id === modelId) ?? models[0];
   const base = '/artwork/cel-3d/' + model.id;
   return (
     <div className="cel-model">
@@ -90,7 +93,7 @@ export default function CelModelViewer({
         <select
           value={model.id}
           onChange={(event) => {
-            setId(event.target.value);
+            onModelChange(event.target.value);
             setOpened(false);
           }}
         >
@@ -104,7 +107,7 @@ export default function CelModelViewer({
       {opened ? (
         <>
           <Viewport
-            key={id}
+            key={modelId}
             source={model.id === 'creature' ? model.id : base + '.vrm'}
             palettes={palettes}
             angle={angle}
@@ -123,9 +126,7 @@ export default function CelModelViewer({
         </>
       ) : (
         <>
-          {model.id !== 'creature' && (
-            <img src={base + '.webp'} alt={model.title} loading="lazy" />
-          )}
+          <img src={base + '.webp'} alt={model.title} loading="lazy" />
           <button
             type="button"
             className="tool-secondary"

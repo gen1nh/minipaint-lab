@@ -28,6 +28,7 @@ export function CelShading({
   onFind: (hex: string, context: string, trigger: string) => void;
 }) {
   const [threeDimensional, setThreeDimensional] = useState(false);
+  const [modelId, setModelId] = useState('pixiv');
   const [choice, setChoice] = useState<ArtworkChoice>('kid');
   const [region, setRegion] = useState<Region>('clothes');
   const [settings, setSettings] = useState<
@@ -37,6 +38,13 @@ export function CelShading({
     !threeDimensional && choice === 'wikipe'
       ? regions[0]
       : regions.find((item) => item.id === region)!;
+  function regionLabel(item: (typeof regions)[number]) {
+    if (!threeDimensional) return item.label;
+    if (modelId === 'creature' && item.id === 'hair') return 'Chifres';
+    if (modelId !== 'pixiv' && item.id === 'clothes') return 'Armadura';
+    return item.id === 'body' ? 'Pele' : item.label;
+  }
+  const activeLabel = regionLabel(active);
   const { paint, contrast, temperature } =
     settings[active.id] ?? defaultSettings;
   const activeHasPalette =
@@ -113,7 +121,7 @@ export function CelShading({
                     aria-hidden="true"
                   />
                   <span>
-                    <strong>{item.label}</strong>
+                    <strong>{regionLabel(item)}</strong>
                     <small>
                       {settings[item.id]?.paint?.name ??
                         (item.id === 'clothes' ||
@@ -127,7 +135,7 @@ export function CelShading({
             </div>
           </div>
           <div className="tool-settings cel-settings">
-            <h2>Tinta-base · {active.label}</h2>
+            <h2>Tinta-base · {activeLabel}</h2>
             <CatalogPicker
               key={active.id}
               selected={
@@ -213,7 +221,11 @@ export function CelShading({
           </div>
           {threeDimensional ? (
             <Suspense fallback={<p role="status">Abrindo visualizador…</p>}>
-              <CelModelViewer palettes={palettes} />
+              <CelModelViewer
+                palettes={palettes}
+                modelId={modelId}
+                onModelChange={setModelId}
+              />
             </Suspense>
           ) : (
             <CelArtwork
@@ -225,7 +237,7 @@ export function CelShading({
         </section>
         {activeHasPalette && (
           <section className="tool-surface cel-tones">
-            <h2>Da sombra ao brilho · {active.label}</h2>
+            <h2>Da sombra ao brilho · {activeLabel}</h2>
             <ul className="swatch-grid cel-palette">
               {palette.map(({ role, hex }, index) => (
                 <li key={role}>
@@ -236,7 +248,7 @@ export function CelShading({
                     onClick={(event) =>
                       onFind(
                         hex,
-                        `${role} · ${active.label}`,
+                        `${role} · ${activeLabel}`,
                         event.currentTarget.id,
                       )
                     }
