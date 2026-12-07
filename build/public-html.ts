@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import type { Plugin } from 'vite';
 import { publicPages } from '../src/app/public-pages';
+import { academyPublicPages } from '../src/domain/academy/public-pages';
 
 const escapeHtml = (value: string) =>
   value
@@ -25,8 +26,8 @@ export function publicHtml(): Plugin {
     writeBundle(output) {
       const directory = resolve(output.dir ?? 'dist');
       const entry = readFileSync(resolve(directory, 'index.html'), 'utf8');
-      const pages = Object.entries(publicPages);
-      const links = pages
+      const pages = Object.entries({ ...publicPages, ...academyPublicPages });
+      const links = Object.entries(publicPages)
         .map(
           ([path, page]) =>
             '<li><a href="' +
@@ -42,6 +43,7 @@ export function publicHtml(): Plugin {
         const url = origin ? escapeHtml(origin + path) : undefined;
         const metadata = [
           '<meta name="description" content="' + description + '">',
+          '<meta property="og:site_name" content="Pincel Guia">',
           '<meta property="og:title" content="' + title + '">',
           '<meta property="og:description" content="' + description + '">',
           '<meta property="og:type" content="website">',
@@ -78,6 +80,18 @@ export function publicHtml(): Plugin {
         mkdirSync(dirname(file), { recursive: true });
         writeFileSync(file, html);
       }
+      writeFileSync(
+        resolve(directory, '404.html'),
+        entry
+          .replace(
+            /<title>[^<]*<\/title>\s*(?:<meta\s+name="description"[^>]*>)?/,
+            '<title>Página indisponível | Pincel Guia</title><meta name="robots" content="noindex">',
+          )
+          .replace(
+            '<div id="root"></div>',
+            '<div id="root"><main><h1>Página indisponível</h1><a href="/">Voltar ao início</a></main></div>',
+          ),
+      );
       writeFileSync(
         resolve(directory, 'robots.txt'),
         'User-agent: *\nAllow: /\n' +

@@ -1,8 +1,9 @@
+import { isHexColor } from './hex-color';
 import { referenceColors } from './reference-colors';
 import type { CatalogPaint } from './catalog';
 import { mixPigments } from './spectral-mix';
 function lab(hex: string) {
-  if (!/^#[0-9a-f]{6}$/i.test(hex)) throw new RangeError('Invalid color');
+  if (!isHexColor(hex)) throw new RangeError('Invalid color');
   const [r, g, b] = [1, 3, 5].map((i) => {
     const v = parseInt(hex.slice(i, i + 2), 16) / 255;
     return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;

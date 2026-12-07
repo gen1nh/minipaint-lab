@@ -1,3 +1,5 @@
+import { externalVideoSource } from './video-source';
+
 export type WorkshopVideo = {
   id: string;
   title: string;
@@ -32,7 +34,7 @@ export const condorBrushGuide = {
   verifiedOn: '2026-11-26',
 } as const;
 
-export const benchGuides = [
+const benchGuideSelections = [
   {
     id: 'primeira-pintura',
     title: 'Primeira pintura',
@@ -168,6 +170,14 @@ export const benchGuides = [
   pdf?: { title: string; url: string };
 }[];
 
+export const benchGuides = benchGuideSelections.map((guide) => ({
+  ...guide,
+  videos: guide.videos.map((video) => ({
+    ...video,
+    ...externalVideoSource(video.id, guide.title, 'Iniciante'),
+  })),
+}));
+
 const kitVideo = {
   id: 'l_2mVl3eYkk',
   title: 'Materiais básicos para pintar miniaturas',
@@ -175,7 +185,7 @@ const kitVideo = {
   language: 'Português',
 } satisfies WorkshopVideo;
 
-export const kitVideos = [
+const kitSelections = [
   kitVideo,
   {
     id: 'SyJHZIdp-Yo',
@@ -184,6 +194,15 @@ export const kitVideos = [
     language: 'Português',
   },
 ] satisfies WorkshopVideo[];
+
+export const kitVideos = kitSelections.map((video) => ({
+  ...video,
+  ...externalVideoSource(
+    video.id,
+    'Materiais para a primeira pintura',
+    'Iniciante',
+  ),
+}));
 
 export const practiceVideoIds = [
   'Gcqhhwq6nHc',
