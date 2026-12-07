@@ -27,14 +27,22 @@ export function parseCatalog(data: unknown): CatalogPaint[] {
     return { brand, name, code: code === 'null' ? '' : code, range, hex };
   });
 }
+const keywordCache = new WeakMap<
+  CatalogPaint,
+  { text: string; normalized: string }
+>();
+
 export function searchCatalog(paints: CatalogPaint[], query: string) {
   const terms = searchTerms(query);
   const matches: CatalogPaint[] = [];
   for (const paint of paints) {
-    const keywords = searchText(
-      [paint.brand, paint.name, paint.code, paint.range].join(' '),
-    );
-    if (!terms.every((term) => keywords.includes(term))) continue;
+    const text = [paint.brand, paint.name, paint.code, paint.range].join(' ');
+    let cached = keywordCache.get(paint);
+    if (cached?.text !== text) {
+      cached = { text, normalized: searchText(text) };
+      keywordCache.set(paint, cached);
+    }
+    if (!terms.every((term) => cached.normalized.includes(term))) continue;
     matches.push(paint);
     if (matches.length === 30) break;
   }

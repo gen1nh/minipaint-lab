@@ -14,6 +14,7 @@ import {
   lazy,
   type MouseEvent,
   Suspense,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -154,6 +155,7 @@ export function App() {
   const inLabTool =
     page === 'lab' || page === 'colors' || page === 'cel' || page === 'atelier';
   const mixDirty = useRef(Boolean(draft));
+  const onMixDirty = useCallback((dirty: boolean) => { mixDirty.current = dirty; }, []);
   const [pendingMix, setPendingMix] = useState<(() => void) | null>(null);
   const main = useRef<HTMLElement>(null);
   const focusHeading = useRef(false);
@@ -438,15 +440,19 @@ export function App() {
               }}
             />
           )}
-          <Suspense fallback={<p role="status">Carregando ferramenta…</p>}>
+          <Suspense
+            fallback={
+              <div className="workspace-loading">
+                <p role="status">Carregando ferramenta…</p>
+              </div>
+            }
+          >
             {visited.has('lab') && (
               <div className="page-panel" hidden={page !== 'lab'}>
                 <Mixer
                   key={mixVersion}
                   active={page === 'lab'}
-                  onDirtyChange={(dirty) => {
-                    mixDirty.current = dirty;
-                  }}
+                  onDirtyChange={onMixDirty}
                   restoredDraft={draft}
                   onDraftChange={setDraft}
                   onCorrect={(hex, drops) => {

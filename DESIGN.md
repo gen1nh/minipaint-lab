@@ -107,3 +107,5 @@ All route panels, filter bars, and primary buttons animate smoothly inside `<Mot
 Com três ou mais tintas no misturador, os seletores da régua permitem comparar quaisquer duas tintas da receita. O resultado principal continua usando todas as tintas e as quantidades informadas. Na página inicial, a foto de demonstração acompanha a temperatura selecionada e a navegação da galeria fica abaixo dos vídeos.
 
 A Academia combina filtros de conteúdo, técnica e nível na busca, fichas de tinta conectadas ao misturador e uma comparação ilustrada do primer às luzes. O laboratório oferece seleção de tintas próprias e comparação entre a amostra-alvo e a mistura estimada. A prévia 3D oferece seleção de modelo, direção de luz e rotação com pintura independente por região.
+
+A página inicial dá prioridade ao misturador, à primeira miniatura e à busca por cor, com a paleta antes da fotografia no celular. As fichas e a comparação ilustrada de etapas abrem em uma página própria da Academia, a partir de Dicas práticas. No Cel shading, escolher a prévia 3D inicia o carregamento do modelo e adapta a lista de regiões ao objeto.

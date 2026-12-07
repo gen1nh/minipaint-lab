@@ -47,25 +47,26 @@ export function Mixer({
   onCorrect?: (hex: string, drops: number) => void;
 } = {}) {
   const [paints, setPaints] = useState<Paint[]>(
-    (restoredDraft?.paints ?? initialPaints)?.map((p, i) => ({
-      ...recipePaint(p),
-      id: i + 1,
-    })) ?? [
-      {
-        id: 1,
-        name: 'Preto',
-        brand: 'Personalizada',
-        hex: '#202020',
-        drops: 2,
-      },
-      {
-        id: 2,
-        name: 'Vermelho',
-        brand: 'Personalizada',
-        hex: '#b82d32',
-        drops: 5,
-      },
-    ],
+    () =>
+      (restoredDraft?.paints ?? initialPaints)?.map((p, i) => ({
+        ...recipePaint(p),
+        id: i + 1,
+      })) ?? [
+        {
+          id: 1,
+          name: 'Preto',
+          brand: 'Personalizada',
+          hex: '#202020',
+          drops: 2,
+        },
+        {
+          id: 2,
+          name: 'Vermelho',
+          brand: 'Personalizada',
+          hex: '#b82d32',
+          drops: 5,
+        },
+      ],
   );
 
   const [adding, setAdding] = useState(false);
@@ -83,7 +84,10 @@ export function Mixer({
     restoredDraft?.thinner ?? initialThinner,
   );
   const [primer, setPrimer] = useState(restoredDraft?.primer ?? initialPrimer);
-  const formula = JSON.stringify([paints, preparation, thinner]);
+  const formula = useMemo(
+    () => JSON.stringify([paints, preparation, thinner]),
+    [paints, preparation, thinner],
+  );
   const previousFormula = useRef(formula);
   useLayoutEffect(() => {
     if (previousFormula.current !== formula) {
@@ -171,21 +175,34 @@ export function Mixer({
     setSelectedStep(null);
     setPreview('primer');
   }, [primerRequest]);
-  const samples = pair
-    ? Array.from({ length: 9 }, (_, step) => {
-        const drops = [8 - step, step] as const;
-        const hex =
-          step === 0
-            ? pair[0].hex
-            : step === 8
-              ? pair[1].hex
-              : mixPigments([
-                  { ...pair[0], drops: drops[0] },
-                  { ...pair[1], drops: drops[1] },
-                ]);
-        return { drops, hex };
-      })
-    : [];
+  const firstColor = pair?.[0].hex;
+  const secondColor = pair?.[1].hex;
+  const firstStrength = pair?.[0].tintingStrength;
+  const secondStrength = pair?.[1].tintingStrength;
+  const samples = useMemo(() => {
+    if (!firstColor || !secondColor) return [];
+    return Array.from({ length: 9 }, (_, step) => {
+      const drops = [8 - step, step] as const;
+      const hex =
+        step === 0
+          ? firstColor
+          : step === 8
+            ? secondColor
+            : mixPigments([
+                {
+                  hex: firstColor,
+                  drops: drops[0],
+                  tintingStrength: firstStrength,
+                },
+                {
+                  hex: secondColor,
+                  drops: drops[1],
+                  tintingStrength: secondStrength,
+                },
+              ]);
+      return { drops, hex };
+    });
+  }, [firstColor, secondColor, firstStrength, secondStrength]);
   const sample = selectedStep === null ? undefined : samples[selectedStep];
   useLayoutEffect(() => {
     if (selectedStep !== null) detailTitle.current?.focus();

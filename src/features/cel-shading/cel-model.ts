@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+import type { CelModelEntry } from './model-catalog';
 import type { Region, RegionPalettes } from './artwork-colors';
 
 function regionFor(name: string): Region | undefined {
@@ -46,54 +47,9 @@ function toon() {
   });
 }
 
-function creature() {
-  const model = new THREE.Group();
-  const skin = new THREE.MeshStandardMaterial({
-    color: '#639571',
-    name: 'skin',
-  });
-  const horn = new THREE.MeshStandardMaterial({
-    color: '#dad2ba',
-    name: 'hair',
-  });
-  const armor = new THREE.MeshStandardMaterial({
-    color: '#657486',
-    name: 'metal',
-  });
-  const eyes = new THREE.MeshStandardMaterial({ color: '#10141c' });
-  function sphere(
-    x: number,
-    y: number,
-    z: number,
-    scale: [number, number, number],
-    material: THREE.Material,
-  ) {
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), material);
-    mesh.scale.set(...scale);
-    mesh.position.set(x, y, z);
-    model.add(mesh);
-  }
-  sphere(0, 0.47, 0, [0.57, 0.35, 0.27], armor);
-  sphere(0, 0.85, 0, [0.21, 0.25, 0.18], skin);
-  sphere(0, 1.16, 0, [0.4, 0.37, 0.32], skin);
-  sphere(0, 1.02, 0.235, [0.27, 0.15, 0.16], skin);
-  for (const side of [-1, 1]) {
-    sphere(side * 0.46, 0.57, 0, [0.28, 0.26, 0.29], armor);
-    sphere(side * 0.15, 1.23, 0.29, [0.079, 0.047, 0.038], eyes);
-    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.45, 24), horn);
-    spike.position.set(side * 0.34, 1.43, 0.04);
-    spike.rotation.z = -side * 0.42;
-    model.add(spike);
-    const tusk = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.19, 20), horn);
-    tusk.position.set(side * 0.19, 0.98, 0.34);
-    model.add(tusk);
-  }
-  return model;
-}
-
 export function mountCelModel(
   host: HTMLElement,
-  source: string,
+  entry: CelModelEntry,
   read: () => { palettes: RegionPalettes; angle: number },
   updateStatus: (status: 'loading' | 'ready' | 'error') => void,
 ) {
@@ -101,7 +57,10 @@ export function mountCelModel(
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   host.append(renderer.domElement);
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x71798b, 2.3));
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x71798b, 1.65));
+  const keyLight = new THREE.DirectionalLight(0xfff2dc, 2.1);
+  scene.add(keyLight);
+  scene.add(keyLight.target);
   const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 40);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enablePan = false;
@@ -116,6 +75,7 @@ export function mountCelModel(
   }> = [];
   let stopped = false;
   let needsRender = true;
+  let firstFrame = true;
   controls.addEventListener('change', () => {
     needsRender = true;
   });
@@ -141,10 +101,13 @@ export function mountCelModel(
     const center = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3());
     const extent = Math.max(size.y, size.x, size.z, 0.1);
+    camera.near = extent * 0.01;
+    camera.far = extent * 12;
+    camera.updateProjectionMatrix();
     controls.target.copy(center);
     camera.position.set(
-      center.x,
-      center.y + extent * 0.05,
+      center.x + extent * (entry.id === 'pixiv' ? 0.1 : 0.37),
+      center.y + extent * (entry.id === 'diorama' ? 0.62 : 0.13),
       center.z + extent * 2.1,
     );
     controls.update();
@@ -155,7 +118,9 @@ export function mountCelModel(
         ? (object.material as THREE.Material[])
         : [object.material as THREE.Material];
       const bands = original.map((material) => {
-        const region = regionFor(material.name);
+        const region =
+          (object.userData.paintRegion as Region | undefined) ??
+          regionFor(material.name);
         if (!region) return;
         let shader = replacements.get(region);
         if (!shader) {
@@ -170,7 +135,6 @@ export function mountCelModel(
     previousPalettes = undefined;
     needsRender = true;
     scene.add(next);
-    updateStatus('ready');
   }
 
   let previousPalettes: RegionPalettes | undefined;
@@ -187,6 +151,13 @@ export function mountCelModel(
     previousAngle = angle;
     camera.updateMatrixWorld();
     const radians = THREE.MathUtils.degToRad(angle);
+    keyLight.target.position.copy(controls.target);
+    keyLight.position
+      .copy(controls.target)
+      .addScaledVector(
+        new THREE.Vector3(Math.sin(radians), 0.68, Math.cos(radians)),
+        4,
+      );
     viewLight
       .set(Math.sin(radians), 0.68, Math.cos(radians))
       .transformDirection(camera.matrixWorldInverse);
@@ -214,24 +185,70 @@ export function mountCelModel(
       previousPalettes = palettes;
     }
     renderer.render(scene, camera);
+    if (model && firstFrame) {
+      firstFrame = false;
+      updateStatus('ready');
+    }
   });
-  if (source === 'creature') {
-    queueMicrotask(() => {
-      if (!stopped) attach(creature());
-    });
-  } else {
-    const loader = new GLTFLoader();
-    loader.register((parser) => new VRMLoaderPlugin(parser));
-    void loader
-      .loadAsync(source)
-      .then(({ userData, scene: modelScene }) => {
-        if (userData.vrm) VRMUtils.rotateVRM0(userData.vrm);
-        attach(modelScene);
-      })
-      .catch(() => {
-        if (!stopped) updateStatus('error');
-      });
-  }
+  const loader = new GLTFLoader();
+  loader.register((parser) => new VRMLoaderPlugin(parser));
+  void Promise.allSettled(
+    entry.parts.map(async (part) => {
+      const { userData, scene: modelScene } = await loader.loadAsync(
+        '/artwork/cel-3d/' + part.file,
+      );
+      const vrm = userData.vrm;
+      if (vrm) {
+        VRMUtils.rotateVRM0(vrm);
+        const left = vrm.humanoid.getNormalizedBoneNode('leftUpperArm');
+        const right = vrm.humanoid.getNormalizedBoneNode('rightUpperArm');
+        if (left && right) {
+          left.rotation.z = -1.22;
+          right.rotation.z = 1.22;
+          vrm.update(0);
+        }
+      }
+      if (part.region)
+        modelScene.traverse((node) => {
+          node.userData.paintRegion = part.region;
+        });
+      if (entry.parts.length > 1) {
+        modelScene.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(modelScene);
+        const size = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3());
+        const scale =
+          (part.scale ?? 1) / Math.max(size.x, size.y, size.z, 0.01);
+        modelScene.scale.setScalar(scale);
+        modelScene.position.set(
+          (part.x ?? 0) - center.x * scale,
+          -box.min.y * scale,
+          (part.z ?? 0) - center.z * scale,
+        );
+      }
+      return modelScene;
+    }),
+  ).then((results) => {
+    const group = new THREE.Group();
+    for (const result of results)
+      if (result.status === 'fulfilled') group.add(result.value);
+    if (results.some((result) => result.status === 'rejected')) {
+      VRMUtils.deepDispose(group);
+      if (!stopped) updateStatus('error');
+      return;
+    }
+    if (entry.id === 'diorama') {
+      const platform = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.8, 1.87, 0.15, 64),
+        new THREE.MeshStandardMaterial({ color: '#36343b', roughness: 0.9 }),
+      );
+      platform.scale.z = 0.76;
+      platform.position.y = -0.075;
+      platform.userData.paintRegion = 'base';
+      group.add(platform);
+    }
+    attach(group);
+  });
   function rotate(event: KeyboardEvent) {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();

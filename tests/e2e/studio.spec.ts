@@ -654,10 +654,7 @@ test('the three painted regions remain visible together when switching the edito
 
   const readSvg = async () =>
     decodeURIComponent((await image.getAttribute('src'))!.split(',')[1]!);
-  for (const [id, name] of [
-    ['kid', 'Kid Goku'],
-    ['goku', 'Goku'],
-  ]) {
+  for (const [id, name] of [['kid', 'Goku criança']]) {
     await figure.getByLabel('Ilustração').selectOption(id);
     await expect(image).toHaveAttribute('alt', new RegExp('^' + name + ' com'));
     const combined = await readSvg();

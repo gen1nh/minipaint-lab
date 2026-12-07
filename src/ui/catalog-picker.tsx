@@ -41,11 +41,12 @@ export function CatalogPicker({
   const input = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const results = useMemo(() => {
+    if (!open) return [];
     const pool = ownedOnly
       ? paints.filter((paint) => owned.has(paintKey(paint)))
       : paints;
     return query.trim() ? searchCatalog(pool, query) : pool.slice(0, 6);
-  }, [paints, query, owned, ownedOnly]);
+  }, [open, paints, query, owned, ownedOnly]);
   const options = useRef<HTMLUListElement>(null);
 
   useEffect(() => {

@@ -19,7 +19,7 @@ O orçamento reutiliza esse catálogo de tintas. Os demais insumos de referênci
 [Wikipe-tan full length.svg](https://commons.wikimedia.org/wiki/File:Wikipe-tan_full_length.svg) by Kasuga, vector redraw by Editor at Large, under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). The [adapted SVG](src/features/cel-shading/wikipe-tan.svg) is shared under the same license. MiniPaint Lab cropped the image and added the hair palette and clipped highlight.
 ## SVGs de Dragon Ball fornecidos via Figma
 
-`Kid Goku.svg` e `Goku SVG.svg` foram vetorizados no Figma pelo responsável pelo Pincel Guia e exportados para o projeto. Goku é um personagem de Dragon Ball. O crédito desta seção refere-se à autoria dos vetores.
+`Kid Goku.svg` foi vetorizado no Figma pelo responsável pelo Pincel Guia. Goku é um personagem de Dragon Ball. O crédito identifica o autor da vetorização. A autorização para uso do personagem permanece sem documentação neste repositório.
 
 ## Fuse.js
 
@@ -64,6 +64,8 @@ O orçamento também usa os tamanhos publicados para [Resina Elegoo ABS-Like V3.
 ## Visualizador 3D, arquivos locais e exportação
 
 - Three.js (MIT) e @pixiv/three-vrm (MIT) renderizam os modelos sob demanda.
-- O modelo **VRM1 Constraint Twist Sample**, de pixiv Inc. (2022), e o **Seed-san**, de VirtualCast, Inc., vêm do repositório oficial [vrm-c/vrm-specification](https://github.com/vrm-c/vrm-specification/tree/master/samples). Ambos usam a [VRM Public License 1.0](https://vrm.dev/en/licenses/1.0/). Os metadados embutidos permitem redistribuição e modificação. Seed-san exige atribuição, exibida no seletor. As imagens de prévia foram reduzidas a partir das capturas fornecidas junto aos modelos. As texturas embutidas maiores foram redimensionadas para o site, com preservação dos metadados VRM. O busto da criatura é gerado por geometria própria do Pincel Guia.
+- O modelo **VRM1 Constraint Twist Sample**, de pixiv Inc. (2022), vem do repositório oficial [vrm-c/vrm-specification](https://github.com/vrm-c/vrm-specification/tree/master/samples) sob a [VRM Public License 1.0](https://vrm.dev/en/licenses/1.0/). Os metadados permitem redistribuição e modificação. As texturas embutidas maiores foram redimensionadas para o site.
 - Dexie.js (Apache-2.0) armazena fotos no IndexedDB. Tesseract.js (Apache-2.0) processa imagens de rótulos no navegador com dados de reconhecimento carregados sob demanda. pdf-lib (MIT) cria o arquivo de proposta para download local.
 - O arquivo de idioma inglês usa [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0) (Apache-2.0). O reconhecimento usa recursos hospedados no próprio site.
+
+A seleção 3D atual inclui [Marble Bust 01](https://polyhaven.com/a/marble_bust_01), [Gothic Statue](https://polyhaven.com/a/gothic_statue) e [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) do Poly Haven sob [CC0](https://polyhaven.com/license), e [Lantern](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Lantern) de Microsoft e Frank Galligan sob CC0. O diorama combina esses ativos em uma composição própria. As versões glTF do Poly Haven foram empacotadas em GLB com texturas de 1K.

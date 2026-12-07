@@ -15,9 +15,19 @@ export async function downloadQuote(
 
   function write(value: string, size = 11, font = regular) {
     const supported = new Set(font.getCharacterSet());
-    const text = Array.from(value.normalize('NFC'), (char) =>
-      char === '\n' || supported.has(char.codePointAt(0)!) ? char : '?',
-    ).join('');
+    const text = value
+      .normalize('NFC')
+      .replaceAll('\r\n', '\n')
+      .replaceAll('\t', ' ');
+    if (
+      Array.from(text).some(
+        (char) => char !== '\n' && !supported.has(char.codePointAt(0)!),
+      )
+    ) {
+      throw new RangeError(
+        'Há caracteres que o download direto não consegue imprimir. Use “Exportar PDF” para preservar o texto na impressão do navegador.',
+      );
+    }
     for (const paragraph of text.split('\n')) {
       let line = '';
       function draw() {

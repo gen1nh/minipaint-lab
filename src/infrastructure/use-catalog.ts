@@ -44,9 +44,15 @@ function subscribe(listener: () => void) {
   };
 }
 const getSnapshot = () => snapshot;
+const getInactiveSnapshot = () => loading;
+const subscribeInactive = () => () => {};
 
 export function useCatalog(enabled = true) {
-  const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const state = useSyncExternalStore(
+    enabled ? subscribe : subscribeInactive,
+    enabled ? getSnapshot : getInactiveSnapshot,
+    getInactiveSnapshot,
+  );
   useEffect(() => {
     if (enabled && !getSnapshot().retry) request();
   }, [enabled]);

@@ -10,6 +10,7 @@ import { Archive, ArrowUpRight, Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   isSavedRecipe,
   mergeRecipeBackup,
+  recipeKey,
   type SavedRecipe,
 } from '../../domain/color/saved-recipe';
 import {
@@ -31,13 +32,6 @@ function downloadBackup(content: string, name: string) {
   link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function exportBackup(recipes: SavedRecipe[]) {
-  downloadBackup(
-    JSON.stringify({ version: 1, recipes }, null, 2),
-    'minipaint-receitas.json',
-  );
 }
 
 const applicationLabels = {
@@ -167,22 +161,61 @@ export function RecipeLibrary({
     }
   }
 
+  async function exportBackup() {
+    try {
+      const { readBenchBackup } = await import('./bench-photos');
+      const bench = await readBenchBackup(saved.map(({ id }) => id));
+      const contents = JSON.stringify({ version: 2, recipes: saved, bench });
+      if (new Blob([contents]).size > 128 * 1024 * 1024) {
+        notify(
+          'O backup completo excede 128 MB. Use o backup só de receitas ou reduza o tamanho das fotos.',
+          true,
+        );
+        return;
+      }
+      downloadBackup(contents, 'pincel-guia-atelie.json');
+    } catch {
+      notify(
+        'Não foi possível exportar o caderno. Você ainda pode exportar só as receitas.',
+        true,
+      );
+    }
+  }
+
   async function importBackup(file: File) {
     try {
-      if (file.size > 2000000) throw new Error();
+      if (file.size > 128 * 1024 * 1024) throw new Error();
       const data = JSON.parse(await file.text());
       if (
-        data.version !== 1 ||
+        ![1, 2].includes(data.version) ||
         !Array.isArray(data.recipes) ||
         !data.recipes.every(isSavedRecipe)
       )
         throw new Error();
+      const incoming = data.recipes as SavedRecipe[];
+      const benchModule =
+        data.version === 2 ? await import('./bench-photos') : undefined;
+      if (
+        benchModule &&
+        (!Array.isArray(data.bench) ||
+          !data.bench.every(benchModule.isBenchBackupEntry))
+      ) {
+        throw new Error();
+      }
       let added = 0;
-      await persist(
+      const ids = new Map<string, string>();
+      const saved = await persist(
         (current) => {
-          const next = mergeRecipeBackup(current, data.recipes, () =>
+          const next = mergeRecipeBackup(current, incoming, () =>
             crypto.randomUUID(),
           );
+          const byKey = new Map(
+            next.map((recipe) => [recipeKey(recipe), recipe.id]),
+          );
+          incoming.forEach((recipe) => {
+            const destination = byKey.get(recipeKey(recipe));
+            if (destination) ids.set(recipe.id, destination);
+          });
           added = next.length - current.length;
           return next;
         },
@@ -190,9 +223,20 @@ export function RecipeLibrary({
           'Receitas adicionadas: ' +
           added +
           '. Duplicadas ignoradas: ' +
-          (data.recipes.length - added) +
+          (incoming.length - added) +
           '.',
       );
+      if (saved && benchModule) {
+        try {
+          await benchModule.restoreBenchBackup(data.bench, ids);
+          notify('Backup do Ateliê restaurado.');
+        } catch {
+          notify(
+            'As receitas foram importadas. Não foi possível restaurar todas as fotos e anotações.',
+            true,
+          );
+        }
+      }
     } catch {
       notify('Backup inválido ou indisponível.', true);
     }
@@ -369,13 +413,28 @@ export function RecipeLibrary({
         <summary>
           <Archive size={18} aria-hidden="true" /> Backup de receitas
         </summary>
-        <p>As receitas ficam neste navegador.</p>
+        <p>
+          O backup completo inclui receitas, fotos e dados de bancada. O estoque
+          de tintas e os orçamentos ficam neste navegador.
+        </p>
         <button
           className="tool-secondary"
           disabled={!saved.length}
-          onClick={() => exportBackup(saved)}
+          onClick={() => void exportBackup()}
         >
           Exportar backup
+        </button>
+        <button
+          className="tool-secondary"
+          disabled={!saved.length}
+          onClick={() =>
+            downloadBackup(
+              JSON.stringify({ version: 1, recipes: saved }),
+              'minipaint-receitas.json',
+            )
+          }
+        >
+          Exportar só receitas
         </button>
         <label>
           Importar backup (adiciona receitas)
