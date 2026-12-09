@@ -136,6 +136,22 @@ test('downloads a PDF without the print dialog', async ({ page }) => {
     );
   });
   await page.goto('/orcamento');
+  // A prévia usa o total salvo, mas Resumo e editor dizem que é uma
+  // proposta salva — nunca "adicione um insumo" ao lado de R$ 120,50.
+  await expect(
+    page.getByText('Preço da proposta salva', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText('Proposta salva — sem custos neste lote.', {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText('A prévia mostra a proposta salva.', { exact: false }),
+  ).toBeVisible();
+  await expect(
+    page.getByText('Adicione um insumo ou informe horas', { exact: false }),
+  ).toBeHidden();
   const pending = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Baixar PDF', exact: true }).click();
   const download = await pending;

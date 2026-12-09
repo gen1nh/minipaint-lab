@@ -124,12 +124,16 @@ const quoteNumericKeys = [
 // antigo ou proposta reaberta do histórico, com materiais e horas zerados.
 // Se já há custos atuais (mesmo incompletos), um total antigo não pode
 // aparecer na prévia como se fosse o preço deste trabalho.
+// `source` marca a origem do valor para a tela poder dizer quando a prévia
+// mostra uma proposta salva e não o preço do lote atual — sem isso, o
+// Resumo ("adicione um insumo para calcular o preço") contradizia a Prévia
+// (que mostrava o total salvo).
 // Espelha a lógica de cálculo do componente; é duplicada de propósito para
 // poder calcular a partir do rascunho gravado dentro do `save()`, onde os
 // valores da tela podem estar desatualizados por uma edição ainda na fila.
 function quoteFromDraft(
   draft: MaterialCostDraft,
-): { pieces: number; total: number } | undefined {
+): { pieces: number; total: number; source: 'live' | 'saved' } | undefined {
   const pieces = readNumber(draft.batch);
   const priced = draft.materials.map((item) => ({
     item,
@@ -169,12 +173,21 @@ function quoteFromDraft(
     fee + margin < 100 &&
     Number.isFinite(sale) &&
     sale > 0;
-  if (validQuote) return { pieces, total: Number(decimalPrice.format(sale)) };
+  if (validQuote)
+    return {
+      pieces,
+      total: Number(decimalPrice.format(sale)),
+      source: 'live',
+    };
   const hasCurrentCosts =
     draft.materials.length > 0 ||
     quoteNumericKeys.some((key) => draft.proposal[key].trim() !== '');
   if (!hasCurrentCosts && draft.prepared && draft.prepared.total > 0)
-    return { pieces: draft.prepared.pieces, total: draft.prepared.total };
+    return {
+      pieces: draft.prepared.pieces,
+      total: draft.prepared.total,
+      source: 'saved',
+    };
   return undefined;
 }
 
@@ -465,6 +478,10 @@ export function MaterialCosts({ active }: { active: boolean }) {
   const liveQuote = quoteFromDraft(draft);
   const proposalPieces = liveQuote?.pieces;
   const proposalTotal = liveQuote?.total;
+  // A prévia mostra uma proposta salva (não o preço do lote atual) quando
+  // não há custos atuais e só resta o fallback do `prepared`.
+  const savedQuote =
+    liveQuote?.source === 'saved' ? liveQuote : undefined;
   const exportable =
     proposalTotal !== undefined &&
     proposalTotal > 0 &&
@@ -929,18 +946,32 @@ export function MaterialCosts({ active }: { active: boolean }) {
           <dl
             aria-live="polite"
             className="quote-price-summary"
-            data-ready={validQuote ? 'true' : 'false'}
-            hidden={!materials.length && !validQuote}
+            data-ready={validQuote || savedQuote ? 'true' : 'false'}
+            hidden={!materials.length && !validQuote && !savedQuote}
           >
             <div>
-              <dt>Preço final deste trabalho</dt>
-              <dd>{validQuote ? currency.format(roundedSale) : '—'}</dd>
+              <dt>
+                {savedQuote
+                  ? 'Preço da proposta salva'
+                  : 'Preço final deste trabalho'}
+              </dt>
+              <dd>
+                {savedQuote
+                  ? currency.format(savedQuote.total)
+                  : validQuote
+                    ? currency.format(roundedSale)
+                    : '—'}
+              </dd>
             </div>
-            {validPieces && pieces > 1 && (
+            {(savedQuote ? savedQuote.pieces > 1 : validPieces && pieces > 1) && (
               <div>
                 <dt>Preço por peça</dt>
                 <dd>
-                  {validQuote ? currency.format(roundedSale / pieces) : '—'}
+                  {savedQuote
+                    ? currency.format(savedQuote.total / savedQuote.pieces)
+                    : validQuote
+                      ? currency.format(roundedSale / pieces)
+                      : '—'}
                 </dd>
               </div>
             )}
@@ -980,11 +1011,19 @@ export function MaterialCosts({ active }: { active: boolean }) {
               </div>
             </div>
           )}
-          {!materials.length && !validQuote && (
+          {savedQuote ? (
             <p className="budget-status-hint">
-              Adicione um insumo ou informe horas de trabalho em produção para
-              calcular o preço.
+              Proposta salva — sem custos neste lote. Edite os custos para
+              calcular um novo preço.
             </p>
+          ) : (
+            !materials.length &&
+            !validQuote && (
+              <p className="budget-status-hint">
+                Adicione um insumo ou informe horas de trabalho em produção
+                para calcular o preço.
+              </p>
+            )
           )}
           {materials.length > 0 && !complete && (
             <p className="budget-status-hint is-pending">
@@ -1029,6 +1068,12 @@ export function MaterialCosts({ active }: { active: boolean }) {
           <h2 id="quote-editor-title" ref={proposalHeading} tabIndex={-1}>
             Dados para o cliente
           </h2>
+          {savedQuote && (
+            <p className="budget-status-hint">
+              A prévia mostra a proposta salva. Edite os custos para calcular
+              um novo preço.
+            </p>
+          )}
           <div className="quote-expenses">
             {(
               [
