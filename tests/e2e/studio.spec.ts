@@ -151,7 +151,9 @@ test('budget searches and confirms a material in place before creating a PDF', a
     name: 'Adicionar insumo',
     exact: true,
   });
-  await expect(page.getByText('O lote está sem insumos.')).toBeVisible();
+  await expect(
+    page.getByText('Nenhum material adicionado ainda.'),
+  ).toBeVisible();
   await add.click();
   const dialog = page.getByRole('dialog', { name: 'Adicionar insumo' });
   const search = dialog.getByRole('searchbox', {
@@ -175,23 +177,25 @@ test('budget searches and confirms a material in place before creating a PDF', a
   expect(await page.evaluate(() => window.scrollY)).toBe(before);
   await price.fill('1.200,00');
   await dialog.getByLabel(/Quantidade gasta/).fill('25');
-  await dialog.getByRole('button', { name: 'Incluir no lote' }).click();
+  await dialog
+    .getByRole('button', { name: 'Incluir neste trabalho' })
+    .click();
   await expect(dialog).toHaveCount(0);
   await expect(add).toBeFocused();
   await expect(
     page.getByRole('group', { name: /Resina Anycubic/ }),
   ).toBeVisible();
-  await page.getByLabel('Peças aproveitáveis').fill('3');
+  await page.getByLabel('Quantas peças neste trabalho?').fill('3');
   await expect(page.locator('#quote-material-totals dd')).toHaveText([
     /30,00/,
     /10,00/,
   ]);
-  await page.getByLabel('Peças aproveitáveis').fill('0');
+  await page.getByLabel('Quantas peças neste trabalho?').fill('0');
   await expect(page.locator('#quote-material-totals dd')).toHaveText([
     '—',
     '—',
   ]);
-  await page.getByLabel('Peças aproveitáveis').fill('3');
+  await page.getByLabel('Quantas peças neste trabalho?').fill('3');
 
   await add.click();
   await search.fill('citadel');
@@ -222,10 +226,9 @@ test('budget searches and confirms a material in place before creating a PDF', a
   await page
     .getByRole('button', { name: /Salvar Resina Anycubic.* como preset/ })
     .click();
-  await page.getByRole('button', { name: 'Preparar proposta' }).click();
   await expect(
     page.getByRole('heading', { name: 'Dados para o cliente' }),
-  ).toBeFocused();
+  ).toBeVisible();
   const exportButton = page.getByRole('button', { name: 'Exportar PDF' });
   await expect(exportButton).toBeDisabled();
   await page
@@ -249,21 +252,22 @@ test('budget searches and confirms a material in place before creating a PDF', a
   await expect(exportButton).toBeHidden();
   await page.emulateMedia({ media: 'screen' });
   await page.reload();
-  await expect(page.getByText('O lote está sem insumos.')).toBeVisible();
-  await expect(page.getByLabel('Peças aproveitáveis')).toHaveValue('1');
-  await page.getByRole('button', { name: 'Proposta ao cliente' }).click();
+  await expect(
+    page.getByRole('group', { name: /Resina Anycubic/ }),
+  ).toHaveCount(1);
   await expect(preview.getByRole('cell', { name: /30,00/ })).toBeVisible();
   await expect(
     preview.getByRole('cell', { name: '3', exact: true }),
   ).toBeVisible();
-  await page.getByRole('button', { name: 'Custos e preço' }).click();
   const presets = page.getByLabel('Insumos salvos');
   const resin = presets.getByRole('option', { name: /Resina Anycubic/ });
   await presets.selectOption({ label: await resin.innerText() });
-  await page.getByRole('button', { name: 'Usar no lote' }).click();
+  await page
+    .getByRole('button', { name: 'Usar neste trabalho' })
+    .click();
   await expect(
     page.getByRole('group', { name: /Resina Anycubic/ }),
-  ).toBeVisible();
+  ).toHaveCount(2);
 });
 
 test('budget keeps concurrent edits and uses consistent units and cent rounding', async ({
@@ -285,7 +289,9 @@ test('budget keeps concurrent edits and uses consistent units and cent rounding'
   await dialog.getByLabel('Unidade').selectOption('kg');
   await expect(dialog.getByLabel(/Quantidade na embalagem/)).toHaveValue('1');
   await expect(dialog.getByLabel(/Quantidade gasta/)).toHaveValue('1');
-  await dialog.getByRole('button', { name: 'Incluir no lote' }).click();
+  await dialog
+    .getByRole('button', { name: 'Incluir neste trabalho' })
+    .click();
   await expect(page.locator('.quote-price-summary dd').first()).toHaveText(
     /1,01/,
   );
@@ -296,20 +302,20 @@ test('budget keeps concurrent edits and uses consistent units and cent rounding'
   await dialog.getByRole('button', { name: 'Salvar alterações' }).click();
 
   await other.goto('/orcamento');
-  await other.getByRole('button', { name: 'Proposta ao cliente' }).click();
   await Promise.all([
-    page.getByLabel('Peças aproveitáveis').fill('4'),
+    page.getByLabel('Quantas peças neste trabalho?').fill('4'),
     other.getByLabel('Projeto ou serviço').fill('Lote para exposição'),
   ]);
-  await page.getByRole('button', { name: 'Proposta ao cliente' }).click();
   await expect(page.getByLabel('Projeto ou serviço')).toHaveValue(
     'Lote para exposição',
   );
   await page.reload();
-  await expect(page.getByLabel('Peças aproveitáveis')).toHaveValue('4');
+  await expect(page.getByLabel('Quantas peças neste trabalho?')).toHaveValue('4');
   await page.getByRole('button', { name: /Editar Resina Anycubic/ }).click();
   await dialog.getByRole('button', { name: 'Remover insumo' }).click();
-  await expect(page.getByText('O lote está sem insumos.')).toBeVisible();
+  await expect(
+    page.getByText('Nenhum material adicionado ainda.'),
+  ).toBeVisible();
 });
 
 test('clearing catalog filters returns keyboard focus to the filter summary', async ({

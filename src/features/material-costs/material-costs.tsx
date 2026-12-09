@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Archive,
   CheckCircle2,
-  FileText,
   Pencil,
   Plus,
   Printer,
@@ -108,10 +108,91 @@ function describeMaterialStatus(item: MaterialEntry, cost?: number) {
   };
 }
 
+const quoteNumericKeys = [
+  'laborHours',
+  'hourlyRate',
+  'packaging',
+  'shipping',
+  'overhead',
+  'fee',
+  'margin',
+] as const;
+
+// Preço da proposta a partir de um rascunho qualquer (não só do estado da
+// tela): ao vivo quando os custos atuais fecham um preço válido. O
+// `prepared` só vale como fallback quando não há custos atuais — rascunho
+// antigo ou proposta reaberta do histórico, com materiais e horas zerados.
+// Se já há custos atuais (mesmo incompletos), um total antigo não pode
+// aparecer na prévia como se fosse o preço deste trabalho.
+// Espelha a lógica de cálculo do componente; é duplicada de propósito para
+// poder calcular a partir do rascunho gravado dentro do `save()`, onde os
+// valores da tela podem estar desatualizados por uma edição ainda na fila.
+function quoteFromDraft(
+  draft: MaterialCostDraft,
+): { pieces: number; total: number } | undefined {
+  const pieces = readNumber(draft.batch);
+  const priced = draft.materials.map((item) => ({
+    item,
+    cost: materialCost(
+      readNumber(item.price),
+      readNumber(item.packageSize),
+      readNumber(item.used),
+    ),
+  }));
+  const included = priced.filter(
+    ({ item }) =>
+      item.includeInQuote ||
+      [item.price, item.packageSize, item.used].some((value) => value.trim()),
+  );
+  const complete = included.every(({ cost }) => cost !== undefined);
+  const validPieces = Number.isSafeInteger(pieces) && pieces >= 1;
+  const total = priced.reduce((sum, row) => sum + (row.cost ?? 0), 0);
+  const expenses = quoteNumericKeys.map((key) =>
+    draft.proposal[key].trim() ? readNumber(draft.proposal[key]) : 0,
+  );
+  const [
+    hours = 0,
+    rate = 0,
+    packaging = 0,
+    shipping = 0,
+    overhead = 0,
+    fee = 0,
+    margin = 0,
+  ] = expenses;
+  const laborAndExtras = hours * rate + packaging + shipping + overhead;
+  const productionCost = total + laborAndExtras;
+  const sale = productionCost / (1 - (fee + margin) / 100);
+  const validQuote =
+    validPieces &&
+    complete &&
+    expenses.every((value) => Number.isFinite(value) && value >= 0) &&
+    fee + margin < 100 &&
+    Number.isFinite(sale) &&
+    sale > 0;
+  if (validQuote) return { pieces, total: Number(decimalPrice.format(sale)) };
+  const hasCurrentCosts =
+    draft.materials.length > 0 ||
+    quoteNumericKeys.some((key) => draft.proposal[key].trim() !== '');
+  if (!hasCurrentCosts && draft.prepared && draft.prepared.total > 0)
+    return { pieces: draft.prepared.pieces, total: draft.prepared.total };
+  return undefined;
+}
+
+function quoteEntryFromDraft(
+  draft: MaterialCostDraft,
+): ArchivedProposal | undefined {
+  const quote = quoteFromDraft(draft);
+  if (!quote || quote.total <= 0) return undefined;
+  const fields = Object.fromEntries(
+    proposalTextKeys.map((key) => [key, draft.proposal[key]]),
+  ) as ArchivedProposal['fields'];
+  return { pieces: quote.pieces, total: quote.total, fields };
+}
+
 const fields = [
   { key: 'price', label: 'Preço da embalagem (R$)' },
   { key: 'packageSize', label: 'Quantidade na embalagem' },
-  { key: 'used', label: 'Quantidade gasta no lote' },
+  { key: 'used', label: 'Quantidade gasta neste trabalho' },
 ] as const;
 
 function MaterialEditor({
@@ -234,7 +315,7 @@ function MaterialEditor({
               Cancelar
             </button>
             <button type="submit" className="tool-primary">
-              {initial ? 'Salvar alterações' : 'Incluir no lote'}
+              {initial ? 'Salvar alterações' : 'Incluir neste trabalho'}
             </button>
           </div>
         </form>
@@ -253,14 +334,7 @@ export function MaterialCosts({ active }: { active: boolean }) {
   const [draft, setDraft] = useState(
     () => readMaterialCostDraft() ?? emptyMaterialCostDraft,
   );
-  const {
-    materials,
-    batch,
-    proposal,
-    presets = [],
-    prepared,
-    archive = [],
-  } = draft;
+  const { materials, batch, proposal, presets = [], archive = [] } = draft;
   const [presetId, setPresetId] = useState('');
   const selectedPreset = presets.find(({ id }) => String(id) === presetId);
   const pending = useRef<
@@ -269,8 +343,7 @@ export function MaterialCosts({ active }: { active: boolean }) {
   const writes = useRef(Promise.resolve());
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState('');
-  const [confirmReplacement, setConfirmReplacement] = useState(false);
-  const [view, setView] = useState<'costs' | 'proposal'>('costs');
+  const [confirmArchive, setConfirmArchive] = useState(false);
   const [editor, setEditor] = useState<{
     initial: MaterialEntry | null;
   } | null>(null);
@@ -386,9 +459,12 @@ export function MaterialCosts({ active }: { active: boolean }) {
   const marginShare = validQuote
     ? Math.max(0, 100 - materialsShare - laborShare)
     : 0;
-  const proposalPieces = prepared?.pieces ?? (validPieces ? pieces : undefined);
-  const proposalTotal =
-    prepared?.total ?? (validQuote ? roundedSale : undefined);
+  // Proposta ao vivo, calculada do mesmo rascunho que a tela exibe (ver
+  // `quoteFromDraft`): preço atual quando os custos fecham, fallback para
+  // `prepared` só sem custos atuais, e nada quando há custos incompletos.
+  const liveQuote = quoteFromDraft(draft);
+  const proposalPieces = liveQuote?.pieces;
+  const proposalTotal = liveQuote?.total;
   const exportable =
     proposalTotal !== undefined &&
     proposalTotal > 0 &&
@@ -409,46 +485,58 @@ export function MaterialCosts({ active }: { active: boolean }) {
     });
   }
 
-  function archiveCurrent(current: MaterialCostDraft) {
-    if (!current.prepared || current.prepared.total <= 0)
-      return current.archive ?? [];
-    const fields = Object.fromEntries(
-      proposalTextKeys.map((key) => [key, current.proposal[key]]),
-    ) as ArchivedProposal['fields'];
-    return [{ ...current.prepared, fields }, ...(current.archive ?? [])];
-  }
-
   function restoreProposal(index: number) {
     save((current) => {
       const previous = current.archive?.[index];
       if (!previous) return current;
+      // A entrada a arquivar é calculada do rascunho gravado (`current`),
+      // não do estado da tela: o `save()` aplica as edições pendentes em
+      // ordem sob o lock, então `current` já inclui a última digitação —
+      // calcular fora daqui poderia arquivar o nome/valor anterior.
+      const entry = quoteEntryFromDraft(current);
       return {
         ...current,
+        materials: [],
+        batch: '1',
         prepared: { pieces: previous.pieces, total: previous.total },
-        proposal: { ...current.proposal, ...previous.fields },
-        archive: archiveCurrent({
-          ...current,
-          archive: current.archive?.filter((_, item) => item !== index),
-        }),
+        proposal: {
+          ...current.proposal,
+          ...previous.fields,
+          laborHours: '',
+          hourlyRate: '',
+          packaging: '',
+          shipping: '',
+          overhead: '',
+          fee: '',
+          margin: '',
+        },
+        archive: [
+          ...(entry ? [entry] : []),
+          ...(current.archive?.filter((_, item) => item !== index) ?? []),
+        ],
       };
     });
     requestAnimationFrame(() => proposalHeading.current?.focus());
   }
 
-  function prepareProposal() {
-    if (!validQuote || roundedSale <= 0) return;
-    setConfirmReplacement(false);
-    save((current) => ({
-      ...emptyMaterialCostDraft,
-      presets: current.presets,
-      archive: archiveCurrent(current),
-      proposal: {
-        ...emptyMaterialCostDraft.proposal,
-        seller: current.proposal.seller,
-      },
-      prepared: { pieces, total: roundedSale },
-    }));
-    setView('proposal');
+  // Arquiva a proposta atual e limpa os custos para começar um novo
+  // trabalho. Nada é limpo sem a confirmação do diálogo.
+  function archiveAndStartNew() {
+    if (!liveQuote || liveQuote.total <= 0) return;
+    setConfirmArchive(false);
+    save((current) => {
+      const entry = quoteEntryFromDraft(current);
+      if (!entry) return current;
+      return {
+        ...emptyMaterialCostDraft,
+        presets: current.presets,
+        archive: [entry, ...(current.archive ?? [])],
+        proposal: {
+          ...emptyMaterialCostDraft.proposal,
+          seller: current.proposal.seller,
+        },
+      };
+    });
     requestAnimationFrame(() => proposalHeading.current?.focus());
   }
   async function exportPdf() {
@@ -523,7 +611,7 @@ export function MaterialCosts({ active }: { active: boolean }) {
     <div className="tool-page quote-page">
       <StudioHeading
         title="Orçamento"
-        description="Calcule os gastos, defina seu preço e prepare uma proposta para o cliente."
+        description="Calcule os gastos deste trabalho, defina seu preço e monte a proposta para o cliente — tudo numa só tela."
       />
       {storageError && (
         <p role="status">
@@ -537,25 +625,7 @@ export function MaterialCosts({ active }: { active: boolean }) {
           salva.
         </p>
       )}
-      <div
-        className="tool-modes quote-modes"
-        role="group"
-        aria-label="Etapas do orçamento"
-      >
-        <button
-          aria-pressed={view === 'costs'}
-          onClick={() => setView('costs')}
-        >
-          Custos e preço
-        </button>
-        <button
-          aria-pressed={view === 'proposal'}
-          onClick={() => setView('proposal')}
-        >
-          Proposta ao cliente
-        </button>
-      </div>
-      <div className="material-cost-workbench" hidden={view !== 'costs'}>
+      <div className="material-cost-workbench">
         <div className="budget-workspace">
           <section
             className="tool-surface material-cost-list"
@@ -563,7 +633,7 @@ export function MaterialCosts({ active }: { active: boolean }) {
           >
             <div className="budget-list-header">
               <div className="budget-section-title">
-                <h2 id="material-cost-items">Insumos do lote</h2>
+                <h2 id="material-cost-items">Materiais usados</h2>
                 {materials.length > 0 && (
                   <span className="budget-count-pill">
                     {materials.length}{' '}
@@ -584,6 +654,10 @@ export function MaterialCosts({ active }: { active: boolean }) {
                 <Plus size={16} aria-hidden="true" /> Adicionar insumo
               </button>
             </div>
+            <p className="budget-status-hint">
+              Um lote é o conjunto de peças deste trabalho — ex.: 5 miniaturas
+              iguais.
+            </p>
             {presets.length > 0 && (
               <div className="budget-presets">
                 <label>
@@ -613,7 +687,7 @@ export function MaterialCosts({ active }: { active: boolean }) {
                     }));
                   }}
                 >
-                  Usar no lote
+                  Usar neste trabalho
                 </button>
                 <button
                   type="button"
@@ -635,7 +709,9 @@ export function MaterialCosts({ active }: { active: boolean }) {
               </div>
             )}
             {!materials.length && (
-              <p className="budget-empty-banner">O lote está sem insumos.</p>
+              <p className="budget-empty-banner">
+                Nenhum material adicionado ainda.
+              </p>
             )}
             {priced.length > 0 && (
               <div className="budget-items-stack">
@@ -735,7 +811,7 @@ export function MaterialCosts({ active }: { active: boolean }) {
             <h2 id="budget-production-title">Produção e precificação</h2>
             <div className="budget-primary-fields">
               <label>
-                Peças aproveitáveis
+                Quantas peças neste trabalho?
                 <span className="budget-unit-input">
                   <input
                     inputMode="numeric"
@@ -843,7 +919,7 @@ export function MaterialCosts({ active }: { active: boolean }) {
           aria-labelledby="material-cost-total"
         >
           <div className="budget-summary-head">
-            <h2 id="material-cost-total">Resumo do lote</h2>
+            <h2 id="material-cost-total">Resumo deste trabalho</h2>
             {validQuote && feeAndMarginAmount > 0 && (
               <span className="budget-margin-tag">
                 +{currency.format(feeAndMarginAmount)} taxas/margem
@@ -857,7 +933,7 @@ export function MaterialCosts({ active }: { active: boolean }) {
             hidden={!materials.length && !validQuote}
           >
             <div>
-              <dt>Preço final do lote</dt>
+              <dt>Preço final deste trabalho</dt>
               <dd>{validQuote ? currency.format(roundedSale) : '—'}</dd>
             </div>
             {validPieces && pieces > 1 && (
@@ -912,8 +988,8 @@ export function MaterialCosts({ active }: { active: boolean }) {
           )}
           {materials.length > 0 && !complete && (
             <p className="budget-status-hint is-pending">
-              Complete os itens pendentes em insumos para fechar o preço do
-              lote.
+              Complete os itens pendentes em insumos para fechar o preço
+              deste trabalho.
             </p>
           )}
           <div
@@ -922,7 +998,7 @@ export function MaterialCosts({ active }: { active: boolean }) {
           >
             <dl id="quote-material-totals">
               <div>
-                <dt>Materiais do lote</dt>
+                <dt>Materiais deste trabalho</dt>
                 <dd>{ready ? currency.format(total) : '—'}</dd>
               </div>
               <div>
@@ -937,33 +1013,15 @@ export function MaterialCosts({ active }: { active: boolean }) {
               </div>
             </dl>
           </div>
-          {validQuote && (
-            <button
-              type="button"
-              className="tool-primary"
-              aria-describedby="prepare-proposal-hint"
-              disabled={roundedSale <= 0}
-              onClick={() => {
-                if (prepared) setConfirmReplacement(true);
-                else prepareProposal();
-              }}
-            >
-              <FileText size={16} aria-hidden="true" /> Preparar proposta
-            </button>
-          )}
-          {validQuote && (
-            <p id="prepare-proposal-hint" className="budget-status-hint">
-              {roundedSale <= 0
-                ? 'O total precisa ser de pelo menos R$ 0,01 após arredondar. Revise os custos.'
-                : 'Guarda o total na proposta e limpa os custos do lote.'}
+          {validQuote && roundedSale <= 0 && (
+            <p className="budget-status-hint">
+              O total precisa ser de pelo menos R$ 0,01 após arredondar.
+              Revise os custos.
             </p>
           )}
         </section>
       </div>
-      <div
-        className="material-cost-workbench quote-proposal"
-        hidden={view !== 'proposal'}
-      >
+      <div className="material-cost-workbench quote-proposal">
         <section
           className="tool-surface quote-editor"
           aria-labelledby="quote-editor-title"
@@ -1046,9 +1104,21 @@ export function MaterialCosts({ active }: { active: boolean }) {
             </button>
             {downloadError && <p role="alert">{downloadError}</p>}
           </div>
+          <button
+            type="button"
+            className="tool-secondary"
+            disabled={proposalTotal === undefined || proposalTotal <= 0}
+            onClick={() => setConfirmArchive(true)}
+          >
+            <Archive size={16} aria-hidden="true" /> Salvar no histórico e
+            começar novo trabalho
+          </button>
+          <p className="budget-status-hint">
+            Salva esta proposta no histórico e limpa os custos para começar um
+            novo trabalho. Os materiais salvos como preset são mantidos.
+          </p>
         </section>
-        {view === 'proposal' && (
-          <article className="quote-document" aria-label="Prévia do orçamento">
+        <article className="quote-document" aria-label="Prévia do orçamento">
             <header>
               <p>{proposal.seller || 'Pincel Guia'}</p>
               <h2>Orçamento</h2>
@@ -1093,7 +1163,6 @@ export function MaterialCosts({ active }: { active: boolean }) {
               </div>
             )}
           </article>
-        )}
       </div>
       {active && editor && (
         <MaterialEditor
@@ -1111,12 +1180,12 @@ export function MaterialCosts({ active }: { active: boolean }) {
         />
       )}
       <ConfirmDialog
-        open={confirmReplacement}
-        title="Substituir a proposta anterior?"
-        description="A proposta atual vai para o histórico. Os custos do lote serão limpos ao preparar a nova proposta."
-        confirmLabel="Substituir proposta"
-        onCancel={() => setConfirmReplacement(false)}
-        onConfirm={prepareProposal}
+        open={confirmArchive}
+        title="Salvar no histórico e começar um novo trabalho?"
+        description="A proposta atual vai para o histórico e os custos deste trabalho serão limpos. Os materiais salvos como preset são mantidos."
+        confirmLabel="Salvar e começar novo trabalho"
+        onCancel={() => setConfirmArchive(false)}
+        onConfirm={archiveAndStartNew}
       />
     </div>
   );

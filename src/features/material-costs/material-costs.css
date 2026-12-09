@@ -5,10 +5,6 @@
   align-items: start;
 }
 
-.material-cost-workbench[hidden] {
-  display: none;
-}
-
 .budget-workspace {
   display: grid;
   gap: var(--space-group);
@@ -480,21 +476,6 @@
   .material-cost-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-
-.quote-modes {
-  display: inline-flex;
-  padding: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  box-shadow: inset 0 1px 0 var(--rim);
-  justify-self: start;
-}
-
-.quote-modes button[aria-pressed='true'] {
-  background: var(--accent);
-  color: var(--on-accent);
-  box-shadow: none;
 }
 
 .quote-expenses {

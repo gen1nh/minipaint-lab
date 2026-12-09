@@ -136,7 +136,6 @@ test('downloads a PDF without the print dialog', async ({ page }) => {
     );
   });
   await page.goto('/orcamento');
-  await page.getByRole('button', { name: 'Proposta ao cliente' }).click();
   const pending = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Baixar PDF', exact: true }).click();
   const download = await pending;
@@ -185,7 +184,7 @@ test('keeps bench photos and context with a saved recipe after reload', async ({
   ).toBeVisible();
 });
 
-test('keeps the existing proposal until replacement is confirmed', async ({
+test('archives the current proposal only after confirmation', async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -203,7 +202,6 @@ test('keeps the existing proposal until replacement is confirmed', async ({
             used: '30',
           },
         ],
-        prepared: { pieces: 1, total: 75 },
         proposal: {
           seller: 'Ateliê',
           client: 'Ana',
@@ -213,23 +211,41 @@ test('keeps the existing proposal until replacement is confirmed', async ({
     );
   });
   await page.goto('/orcamento');
-  await page.getByRole('button', { name: 'Preparar proposta' }).click();
-  const dialog = page.getByRole('dialog', {
-    name: 'Substituir a proposta anterior?',
-  });
-  await dialog.getByRole('button', { name: 'Cancelar' }).click();
-  await page.getByRole('button', { name: 'Proposta ao cliente' }).click();
+  // Custos e proposta estão na mesma tela; a prévia mostra o preço atual.
   await expect(
     page.getByRole('textbox', { name: 'Cliente', exact: true }),
   ).toHaveValue('Ana');
-  await expect(page.getByRole('cell', { name: /75,00/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Custos e preço' }).click();
-  await page.getByRole('button', { name: 'Preparar proposta' }).click();
-  await dialog.getByRole('button', { name: 'Substituir proposta' }).click();
   await expect(page.getByRole('cell', { name: /30,00/ })).toBeVisible();
+  await page
+    .getByRole('button', {
+      name: 'Salvar no histórico e começar novo trabalho',
+    })
+    .click();
+  const dialog = page.getByRole('dialog', {
+    name: 'Salvar no histórico e começar um novo trabalho?',
+  });
+  await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(
+    page.getByRole('group', { name: /Resina/ }),
+  ).toBeVisible();
+  await expect(page.getByRole('cell', { name: /30,00/ })).toBeVisible();
+  await page
+    .getByRole('button', {
+      name: 'Salvar no histórico e começar novo trabalho',
+    })
+    .click();
+  await dialog
+    .getByRole('button', { name: 'Salvar e começar novo trabalho' })
+    .click();
+  await expect(
+    page.getByText('Nenhum material adicionado ainda.'),
+  ).toBeVisible();
   await page.getByText('Propostas anteriores (1)', { exact: true }).click();
   await page.getByRole('button', { name: 'Reabrir Projeto anterior' }).click();
-  await expect(page.getByRole('cell', { name: /75,00/ })).toBeVisible();
+  await expect(page.getByRole('cell', { name: /30,00/ })).toBeVisible();
+  await expect(
+    page.getByRole('textbox', { name: 'Cliente', exact: true }),
+  ).toHaveValue('Ana');
 });
 
 test('keeps fractional-cost lots when the proposal rounds to zero', async ({
@@ -256,7 +272,9 @@ test('keeps fractional-cost lots when the proposal rounds to zero', async ({
   });
   await page.goto('/orcamento');
   await expect(
-    page.getByRole('button', { name: 'Preparar proposta' }),
+    page.getByRole('button', {
+      name: 'Salvar no histórico e começar novo trabalho',
+    }),
   ).toBeDisabled();
   await expect(page.getByText(/pelo menos R\$ 0,01/)).toBeVisible();
 });
