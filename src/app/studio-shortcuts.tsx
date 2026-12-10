@@ -55,6 +55,7 @@ export function StudioShortcuts({
               key={id}
               onClick={() => onOpen(id)}
               image={image}
+              priority
               title={id === 'lab' && hasDraft ? 'Retomar mistura' : title}
               description={description}
             />

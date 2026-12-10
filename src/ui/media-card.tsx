@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react';
+import { useState, type ComponentProps } from 'react';
 
 export function youtubeThumbnail(id: string) {
   return 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg';
@@ -27,23 +27,69 @@ export function MediaGrid({
 export function CoverImage({
   alt = '',
   loading = 'lazy',
+  className,
+  onLoad,
+  onError,
   ...props
 }: ComponentProps<'img'>) {
-  return <img {...props} alt={alt} loading={loading} decoding="async" />;
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  if (failed) return null;
+
+  return (
+    <img
+      {...props}
+      ref={(node) => {
+        if (node?.complete && node.naturalWidth > 0 && !loaded) {
+          setLoaded(true);
+        }
+      }}
+      alt={alt}
+      loading={loading}
+      decoding="async"
+      data-loaded={loaded ? 'true' : undefined}
+      className={className ? `cover-image ${className}` : 'cover-image'}
+      onLoad={(event) => {
+        setLoaded(true);
+        onLoad?.(event);
+      }}
+      onError={(event) => {
+        setFailed(true);
+        onError?.(event);
+      }}
+    />
+  );
 }
 
 export function VideoCover({
   id,
   width = 480,
   height = 360,
+  fallback,
   ...props
-}: Omit<ComponentProps<'img'>, 'id' | 'src'> & { id: string }) {
+}: Omit<ComponentProps<'img'>, 'id' | 'src'> & {
+  id: string;
+  fallback?: ComponentProps<'img'>['children'];
+}) {
+  const [broken, setBroken] = useState(false);
+  if (broken) return <>{fallback ?? null}</>;
+
   return (
     <CoverImage
       {...props}
       width={width}
       height={height}
       src={youtubeThumbnail(id)}
+      onLoad={(event) => {
+        // YouTube serves a 120x90 grey tombstone when a video thumbnail is missing.
+        if (event.currentTarget.naturalWidth === 120) setBroken(true);
+        props.onLoad?.(event);
+      }}
+      onError={(event) => {
+        setBroken(true);
+        props.onError?.(event);
+      }}
     />
   );
 }

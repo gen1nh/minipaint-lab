@@ -120,8 +120,8 @@ export function CelShading({
                     <strong>{item.label}</strong>
                     <small>
                       {settings[item.id]?.paint?.name ??
-                        (item.id === 'clothes' ||
-                        (!threeDimensional && choice === 'wikipe')
+                        (!threeDimensional &&
+                        (item.id === 'clothes' || choice === 'wikipe')
                           ? 'Cor de exemplo'
                           : 'Cor original')}
                     </small>
@@ -136,8 +136,14 @@ export function CelShading({
               key={active.id}
               selected={
                 paint ?? {
-                  name: activeHasPalette ? 'Laranja' : 'Cor original',
-                  brand: activeHasPalette ? 'Cor de exemplo' : '',
+                  name:
+                    !threeDimensional && activeHasPalette
+                      ? 'Laranja'
+                      : 'Cor original',
+                  brand:
+                    !threeDimensional && activeHasPalette
+                      ? 'Cor de exemplo'
+                      : '',
                   hex: displayBase,
                 }
               }
@@ -219,6 +225,8 @@ export function CelShading({
             <Suspense fallback={<p role="status">Abrindo visualizador…</p>}>
               <CelModelViewer
                 palettes={palettes}
+                activePalette={palette.map(({ hex }) => hex)}
+                activeRegion={active.id}
                 modelId={modelId}
                 onModelChange={setModelId}
               />

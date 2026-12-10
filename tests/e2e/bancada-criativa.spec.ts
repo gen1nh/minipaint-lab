@@ -70,6 +70,9 @@ test('opens an Academy paint card in the mixer and combines search facets', asyn
   await expect(
     page.getByRole('heading', { name: 'Uma peça em quatro etapas' }),
   ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Pele de orc' }),
+  ).toBeVisible();
   await page
     .getByRole('button', { name: /Abrir sombra de Couro escuro no misturador/ })
     .click();
@@ -77,7 +80,7 @@ test('opens an Academy paint card in the mixer and combines search facets', asyn
     page.getByRole('heading', { name: 'Mistura de cores' }),
   ).toBeVisible();
   await expect(
-    page.getByRole('button', { name: /Marrom Escuro.*Trocar tinta/ }),
+    page.getByRole('button', { name: /Preto.*Trocar tinta/ }),
   ).toBeVisible();
   await page.goto('/buscar');
   await page.getByLabel('Tipo de conteúdo').selectOption('Aula');
@@ -109,6 +112,14 @@ test('opens and switches 3D models automatically and can return to the illustrat
     .poll(() => downloads)
     .toContain('/artwork/cel-3d/gothic_statue.glb');
   await expect(page.getByRole('button', { name: /Escultura/ })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Modelo 3D' }).selectOption('marble');
+  await expect
+    .poll(() => downloads)
+    .toContain('/artwork/cel-3d/marble_bust_01.glb');
+  await expect(page.getByRole('button', { name: /Mármore/ })).toBeVisible();
+  await expect(page.getByText('Carregando modelo…')).toBeHidden({
+    timeout: 25000,
+  });
   await page.getByRole('combobox', { name: 'Modelo 3D' }).selectOption('pixiv');
   await expect.poll(() => downloads).toContain('/artwork/cel-3d/pixiv.vrm');
   await expect(page.getByText('Carregando modelo…')).toBeHidden({

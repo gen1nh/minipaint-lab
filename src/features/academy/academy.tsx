@@ -421,7 +421,7 @@ export function Academy({
                 data-module={destination}
                 onClick={() => navigate(destination)}
                 image={image}
-                priority={index === 0}
+                priority
                 title={title}
                 description={description}
               />
@@ -429,20 +429,25 @@ export function Academy({
           )}
         </MediaGrid>
       )}
-      {view === 'tips' && (
-        <button
-          type="button"
-          className="tool-secondary"
-          onClick={() => navigate('bench')}
+      {view === 'home' && (
+        <SectionCallout
+          title="Fichas e etapas de pintura"
+          description="Combine sombra, base e luz em receitas prontas e acompanhe uma peça do primer ao brilho."
         >
-          Fichas e etapas de pintura
-        </button>
+          <button
+            type="button"
+            className="tool-secondary"
+            onClick={() => navigate('bench')}
+          >
+            Abrir fichas e etapas <ArrowUpRight size={16} aria-hidden="true" />
+          </button>
+        </SectionCallout>
       )}
       {view === 'bench' && (
-        <>
+        <div className="academy-bench-stack">
           <PaintCards onRecipe={onRecipe} />
           <PaintStages />
-        </>
+        </div>
       )}
       {view === 'courses' && (
         <section className="tool-surface academy-roadmap">
@@ -483,6 +488,7 @@ export function Academy({
                         <VideoCover
                           className="academy-course-cover"
                           id={cover.id}
+                          loading="eager"
                         />
                         <span
                           className="academy-course-badge"
@@ -600,13 +606,22 @@ export function Academy({
             <h2 ref={sectionHeading} tabIndex={-1}>
               Dicas práticas
             </h2>
-            <button
-              type="button"
-              className="tool-secondary"
-              onClick={() => navigate('library')}
-            >
-              Biblioteca de PDFs
-            </button>
+            <div className="academy-workshop-actions">
+              <button
+                type="button"
+                className="tool-secondary"
+                onClick={() => navigate('bench')}
+              >
+                Fichas e etapas de pintura
+              </button>
+              <button
+                type="button"
+                className="tool-secondary"
+                onClick={() => navigate('library')}
+              >
+                Biblioteca de PDFs
+              </button>
+            </div>
           </div>
           <BenchGuides />
         </section>

@@ -80,22 +80,32 @@ export default function CelArtwork({
   }, [raw, choice, showOriginal, palettes]);
   return (
     <figure className="cel-artwork">
-      <label className="cel-artwork-select">
-        Ilustração
-        <select
-          value={choice}
-          onChange={(event) => {
-            onChoose(event.target.value as ArtworkChoice);
-            setShowOriginal(false);
-          }}
+      <div className="cel-artwork-bar">
+        <label className="cel-artwork-select">
+          Ilustração
+          <select
+            value={choice}
+            onChange={(event) => {
+              onChoose(event.target.value as ArtworkChoice);
+              setShowOriginal(false);
+            }}
+          >
+            {Object.entries(artwork).map(([id, item]) => (
+              <option key={id} value={id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          className="tool-secondary cel-artwork-toggle"
+          disabled={!imageUrl}
+          onClick={() => setShowOriginal((value) => !value)}
         >
-          {Object.entries(artwork).map(([id, item]) => (
-            <option key={id} value={id}>
-              {item.label}
-            </option>
-          ))}
-        </select>
-      </label>
+          {showOriginal ? 'Aplicar paleta' : 'Ver cores originais'}
+        </button>
+      </div>
       <div
         className="cel-stage"
         style={
@@ -135,13 +145,6 @@ export default function CelArtwork({
           </button>
         )}
       </div>
-      <button
-        className="tool-secondary"
-        disabled={!imageUrl}
-        onClick={() => setShowOriginal((value) => !value)}
-      >
-        {showOriginal ? 'Aplicar paleta' : 'Ver cores originais'}
-      </button>
       {choice === 'wikipe' ? (
         <figcaption>
           <a href="https://commons.wikimedia.org/wiki/File:Wikipe-tan_full_length.svg">

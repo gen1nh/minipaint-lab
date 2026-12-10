@@ -1,13 +1,21 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import {
   AlertCircle,
   Archive,
   CheckCircle2,
+  Image as ImageIcon,
   Pencil,
   Plus,
   Printer,
   Download,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
@@ -24,7 +32,18 @@ import {
 } from '../../infrastructure/material-cost-draft-store';
 import { ConfirmDialog, StudioDialog } from '../../ui/studio-dialog';
 import { StudioHeading } from '../../ui/studio-heading';
-import { materialCost } from './material-cost';
+import {
+  calculateBatchQuote,
+  materialCost,
+  roundCents,
+} from './material-cost';
+import {
+  normalizeLogoFile,
+  quoteAccents,
+  quoteThemes,
+  studioInitials,
+  type QuoteThemeId,
+} from './quote-template';
 import { MaterialCatalog } from './material-catalog';
 import type { MaterialChoice } from './material-supplies';
 import './material-costs.css';
@@ -32,10 +51,6 @@ import './material-costs.css';
 const currency = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
   currency: 'BRL',
-});
-const decimalPrice = new Intl.NumberFormat('en-US', {
-  useGrouping: false,
-  maximumFractionDigits: 2,
 });
 const quantityFormat = new Intl.NumberFormat('pt-BR', {
   useGrouping: false,
@@ -164,19 +179,24 @@ function quoteFromDraft(
     margin = 0,
   ] = expenses;
   const laborAndExtras = hours * rate + packaging + shipping + overhead;
-  const productionCost = total + laborAndExtras;
-  const sale = productionCost / (1 - (fee + margin) / 100);
+  const rawProductionCost = total + laborAndExtras;
+  const { sale: roundedSale } = calculateBatchQuote(
+    total,
+    laborAndExtras,
+    fee,
+    margin,
+  );
   const validQuote =
     validPieces &&
     complete &&
     expenses.every((value) => Number.isFinite(value) && value >= 0) &&
     fee + margin < 100 &&
-    Number.isFinite(sale) &&
-    sale > 0;
+    Number.isFinite(roundedSale) &&
+    rawProductionCost > 0;
   if (validQuote)
     return {
       pieces,
-      total: Number(decimalPrice.format(sale)),
+      total: roundedSale,
       source: 'live',
     };
   const hasCurrentCosts =
@@ -443,19 +463,20 @@ export function MaterialCosts({ active }: { active: boolean }) {
     margin = 0,
   ] = expenses;
   const laborAndExtras = hours * rate + packaging + shipping + overhead;
-  const productionCost = total + laborAndExtras;
-  const sale = productionCost / (1 - (fee + margin) / 100);
+  const rawProductionCost = total + laborAndExtras;
+  const {
+    productionCost,
+    sale: roundedSale,
+    feeAndMarginAmount: rawFeeAndMargin,
+  } = calculateBatchQuote(total, laborAndExtras, fee, margin);
   const validQuote =
     validPieces &&
     complete &&
     expenses.every((value) => Number.isFinite(value) && value >= 0) &&
     fee + margin < 100 &&
-    Number.isFinite(sale) &&
-    sale > 0;
-  const roundedSale = Number(decimalPrice.format(sale));
-  const feeAndMarginAmount = validQuote
-    ? Math.max(0, roundedSale - productionCost)
-    : 0;
+    Number.isFinite(roundedSale) &&
+    rawProductionCost > 0;
+  const feeAndMarginAmount = validQuote ? rawFeeAndMargin : 0;
   const activeExtrasCount = [packaging, shipping, overhead, fee, margin].filter(
     (value) => value > 0,
   ).length;
@@ -551,6 +572,10 @@ export function MaterialCosts({ active }: { active: boolean }) {
         proposal: {
           ...emptyMaterialCostDraft.proposal,
           seller: current.proposal.seller,
+          contact: current.proposal.contact,
+          quoteTheme: current.proposal.quoteTheme,
+          quoteAccent: current.proposal.quoteAccent,
+          quoteLogo: current.proposal.quoteLogo,
         },
       };
     });
@@ -567,10 +592,15 @@ export function MaterialCosts({ active }: { active: boolean }) {
     setDownloadError('');
     try {
       const { downloadQuote } = await import('./download-quote');
+      const unitTotal =
+        proposalPieces > 1
+          ? currency.format(roundCents(proposalTotal / proposalPieces))
+          : undefined;
       await downloadQuote(
         proposal,
         proposalPieces,
         currency.format(proposalTotal),
+        unitTotal,
       );
     } catch (error) {
       setDownloadError(
@@ -580,6 +610,46 @@ export function MaterialCosts({ active }: { active: boolean }) {
       );
     } finally {
       setDownloading(false);
+    }
+  }
+  async function exportImage() {
+    if (
+      !exportable ||
+      proposalPieces === undefined ||
+      proposalTotal === undefined
+    )
+      return;
+    setDownloading(true);
+    setDownloadError('');
+    try {
+      const { exportQuoteImage } = await import('./export-quote-image');
+      const unitTotal =
+        proposalPieces > 1
+          ? currency.format(roundCents(proposalTotal / proposalPieces))
+          : undefined;
+      await exportQuoteImage(
+        proposal,
+        proposalPieces,
+        currency.format(proposalTotal),
+        unitTotal,
+      );
+    } catch {
+      setDownloadError('Não foi possível gerar a imagem. Tente novamente.');
+    } finally {
+      setDownloading(false);
+    }
+  }
+  async function handleLogoUpload(file: File) {
+    setDownloadError('');
+    try {
+      const dataUrl = await normalizeLogoFile(file);
+      setProposalField('quoteLogo', dataUrl);
+    } catch (error) {
+      setDownloadError(
+        error instanceof RangeError
+          ? error.message
+          : 'Não foi possível carregar a logo.',
+      );
     }
   }
   function setProposalField(key: keyof ProposalFields, value: string) {
@@ -652,9 +722,8 @@ export function MaterialCosts({ active }: { active: boolean }) {
               <div className="budget-section-title">
                 <h2 id="material-cost-items">Materiais usados</h2>
                 {materials.length > 0 && (
-                  <span className="budget-count-pill">
-                    {materials.length}{' '}
-                    {materials.length === 1 ? 'item' : 'itens'}
+                  <span className="studio-tag-pill is-neutral">
+                    {`${materials.length} ${materials.length === 1 ? 'item' : 'itens'}`}
                   </span>
                 )}
               </div>
@@ -788,30 +857,32 @@ export function MaterialCosts({ active }: { active: boolean }) {
                           >
                             {status.priceText}
                           </span>
-                          <button
-                            type="button"
-                            className="budget-edit-btn"
-                            disabled={!item.name.trim()}
-                            aria-label={`Salvar ${name} como preset`}
-                            onClick={() => savePreset(item)}
-                          >
-                            Salvar preset
-                          </button>
-                          <button
-                            type="button"
-                            className="budget-edit-btn"
-                            aria-haspopup="dialog"
-                            aria-label={`Editar ${name}`}
-                            onClick={(event) => {
-                              editorTrigger.current = event.currentTarget;
-                              setEditor({ initial: item });
-                            }}
-                          >
-                            <Pencil size={14} aria-hidden="true" />
-                            <span>
-                              {status.complete ? 'Editar' : 'Completar'}
-                            </span>
-                          </button>
+                          <div className="budget-row-btns">
+                            <button
+                              type="button"
+                              className="budget-edit-btn"
+                              disabled={!item.name.trim()}
+                              aria-label={`Salvar ${name} como preset`}
+                              onClick={() => savePreset(item)}
+                            >
+                              Salvar preset
+                            </button>
+                            <button
+                              type="button"
+                              className="budget-edit-btn"
+                              aria-haspopup="dialog"
+                              aria-label={`Editar ${name}`}
+                              onClick={(event) => {
+                                editorTrigger.current = event.currentTarget;
+                                setEditor({ initial: item });
+                              }}
+                            >
+                              <Pencil size={14} aria-hidden="true" />
+                              <span>
+                                {status.complete ? 'Editar' : 'Completar'}
+                              </span>
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </motion.fieldset>
@@ -929,285 +1000,474 @@ export function MaterialCosts({ active }: { active: boolean }) {
               </p>
             </details>
           </section>
+
+          <section
+            className="tool-surface quote-editor"
+            aria-labelledby="quote-editor-title"
+          >
+            <h2 id="quote-editor-title" ref={proposalHeading} tabIndex={-1}>
+              Dados para o cliente
+            </h2>
+            {savedQuote && (
+              <p className="budget-status-hint">
+                A prévia mostra a proposta salva. Edite os custos para calcular
+                um novo preço.
+              </p>
+            )}
+            <div className="quote-expenses">
+              {(
+                [
+                  ['seller', 'Seu nome ou ateliê'],
+                  ['contact', 'Contato (WhatsApp, @ ou e-mail)'],
+                  ['client', 'Cliente'],
+                  ['validity', 'Válido até'],
+                  ['project', 'Projeto ou serviço'],
+                ] as const
+              ).map(([key, label]) => (
+                <label
+                  key={key}
+                  className={key === 'project' ? 'quote-field-wide' : undefined}
+                >
+                  {label}
+                  <input
+                    type={key === 'validity' ? 'date' : 'text'}
+                    placeholder={
+                      key === 'contact'
+                        ? 'Opcional · exibido no cabeçalho do PDF'
+                        : undefined
+                    }
+                    value={proposal[key]}
+                    onChange={(event) =>
+                      setProposalField(key, event.target.value)
+                    }
+                  />
+                </label>
+              ))}
+            </div>
+            <div className="quote-logo-field">
+              <div className="quote-logo-preview">
+                {proposal.quoteLogo ? (
+                  <img src={proposal.quoteLogo} alt="Logo do ateliê" />
+                ) : (
+                  <span aria-hidden="true">
+                    {studioInitials(proposal.seller.trim() || 'OR')}
+                  </span>
+                )}
+              </div>
+              <div className="quote-logo-actions">
+                <label className="image-upload is-loaded quote-logo-upload">
+                  <span className="image-upload-badge" aria-hidden="true">
+                    <Upload size={15} />
+                  </span>
+                  <strong>
+                    {proposal.quoteLogo
+                      ? 'Trocar logo do ateliê'
+                      : 'Enviar logo do ateliê'}
+                  </strong>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (file) void handleLogoUpload(file);
+                      event.target.value = '';
+                    }}
+                  />
+                </label>
+                {proposal.quoteLogo && (
+                  <button
+                    type="button"
+                    className="tool-secondary"
+                    onClick={() => setProposalField('quoteLogo', '')}
+                  >
+                    Remover logo
+                  </button>
+                )}
+              </div>
+            </div>
+            <label>
+              Prazo, pagamento e condições
+              <textarea
+                value={proposal.terms}
+                onChange={(event) =>
+                  setProposalField('terms', event.target.value)
+                }
+              />
+            </label>
+            {archive.length > 0 && (
+              <details className="studio-disclosure">
+                <summary>Propostas anteriores ({archive.length})</summary>
+                <ul className="quote-archive-list">
+                  {archive.map(({ fields, total }, index) => (
+                    <li key={index}>
+                      <span>
+                        {fields.project || 'Proposta sem nome'} ·{' '}
+                        {currency.format(total)}
+                      </span>
+                      <button
+                        type="button"
+                        className="tool-secondary"
+                        onClick={() => restoreProposal(index)}
+                      >
+                        Reabrir {fields.project || 'proposta sem nome'}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </section>
         </div>
 
-        <section
-          className="tool-surface material-cost-total"
-          aria-labelledby="material-cost-total"
-        >
-          <div className="budget-summary-head">
-            <h2 id="material-cost-total">Resumo deste trabalho</h2>
-            {validQuote && feeAndMarginAmount > 0 && (
-              <span className="budget-margin-tag">
-                +{currency.format(feeAndMarginAmount)} taxas/margem
-              </span>
-            )}
-          </div>
-          <dl
-            aria-live="polite"
-            className="quote-price-summary"
-            data-ready={validQuote || savedQuote ? 'true' : 'false'}
-            hidden={!materials.length && !validQuote && !savedQuote}
+        <aside className="budget-output-rail">
+          <section
+            className="tool-surface material-cost-total"
+            aria-labelledby="material-cost-total"
           >
-            <div>
-              <dt>
-                {savedQuote
-                  ? 'Preço da proposta salva'
-                  : 'Preço final deste trabalho'}
-              </dt>
-              <dd>
-                {savedQuote
-                  ? currency.format(savedQuote.total)
-                  : validQuote
-                    ? currency.format(roundedSale)
-                    : '—'}
-              </dd>
+            <div className="studio-card-head">
+              <h2 id="material-cost-total">Resumo deste trabalho</h2>
+              {validQuote && feeAndMarginAmount > 0 && (
+                <span className="studio-tag-pill">
+                  +{currency.format(feeAndMarginAmount)} taxas/margem
+                </span>
+              )}
             </div>
-            {(savedQuote ? savedQuote.pieces > 1 : validPieces && pieces > 1) && (
+            <dl
+              aria-live="polite"
+              className="quote-price-summary"
+              data-ready={validQuote || savedQuote ? 'true' : 'false'}
+              hidden={!materials.length && !validQuote && !savedQuote}
+            >
               <div>
-                <dt>Preço por peça</dt>
+                <dt>
+                  {savedQuote
+                    ? 'Preço da proposta salva'
+                    : 'Preço final deste trabalho'}
+                </dt>
                 <dd>
                   {savedQuote
-                    ? currency.format(savedQuote.total / savedQuote.pieces)
+                    ? currency.format(savedQuote.total)
                     : validQuote
-                      ? currency.format(roundedSale / pieces)
+                      ? currency.format(roundedSale)
                       : '—'}
                 </dd>
               </div>
-            )}
-          </dl>
-          {validQuote && (
-            <div className="budget-composition" aria-hidden="true">
-              <div className="budget-composition-bar">
-                {materialsShare > 0 && (
-                  <span
-                    className="seg-materials"
-                    style={{ width: `${materialsShare}%` }}
-                  />
-                )}
-                {laborShare > 0 && (
-                  <span
-                    className="seg-labor"
-                    style={{ width: `${laborShare}%` }}
-                  />
-                )}
-                {marginShare > 0 && (
-                  <span
-                    className="seg-margin"
-                    style={{ width: `${marginShare}%` }}
-                  />
-                )}
+              {(savedQuote ? savedQuote.pieces > 1 : validPieces && pieces > 1) && (
+                <div>
+                  <dt>Preço por peça</dt>
+                  <dd>
+                    {savedQuote
+                      ? currency.format(
+                          roundCents(savedQuote.total / savedQuote.pieces),
+                        )
+                      : validQuote
+                        ? currency.format(roundCents(roundedSale / pieces))
+                        : '—'}
+                  </dd>
+                </div>
+              )}
+            </dl>
+            {validQuote && (
+              <div className="budget-composition" aria-hidden="true">
+                <div className="budget-composition-bar">
+                  {materialsShare > 0 && (
+                    <span
+                      className="seg-materials"
+                      style={{ width: `${materialsShare}%` }}
+                    />
+                  )}
+                  {laborShare > 0 && (
+                    <span
+                      className="seg-labor"
+                      style={{ width: `${laborShare}%` }}
+                    />
+                  )}
+                  {marginShare > 0 && (
+                    <span
+                      className="seg-margin"
+                      style={{ width: `${marginShare}%` }}
+                    />
+                  )}
+                </div>
+                <div className="budget-composition-legend">
+                  <span>
+                    <i className="dot-materials" /> Materiais {materialsShare}%
+                  </span>
+                  <span>
+                    <i className="dot-labor" /> Produção {laborShare}%
+                  </span>
+                  <span>
+                    <i className="dot-margin" /> Margem/Taxas {marginShare}%
+                  </span>
+                </div>
               </div>
-              <div className="budget-composition-legend">
-                <span>
-                  <i className="dot-materials" /> Materiais {materialsShare}%
-                </span>
-                <span>
-                  <i className="dot-labor" /> Produção {laborShare}%
-                </span>
-                <span>
-                  <i className="dot-margin" /> Margem/Taxas {marginShare}%
-                </span>
+            )}
+            {savedQuote ? (
+              <p className="budget-status-hint">
+                Proposta salva — sem custos neste lote. Edite os custos para
+                calcular um novo preço.
+              </p>
+            ) : (
+              !materials.length &&
+              !validQuote && (
+                <p className="budget-status-hint">
+                  Adicione um insumo ou informe horas de trabalho em produção
+                  para calcular o preço.
+                </p>
+              )
+            )}
+            {materials.length > 0 && !complete && (
+              <p className="budget-status-hint is-pending">
+                Complete os itens pendentes em insumos para fechar o preço
+                deste trabalho.
+              </p>
+            )}
+            <div
+              className="budget-breakdown"
+              hidden={!materials.length && !validQuote}
+            >
+              <dl id="quote-material-totals">
+                <div>
+                  <dt>Materiais deste trabalho</dt>
+                  <dd>{ready ? currency.format(total) : '—'}</dd>
+                </div>
+                <div>
+                  <dt>Materiais por peça</dt>
+                  <dd>{ready ? currency.format(total / pieces) : '—'}</dd>
+                </div>
+              </dl>
+              <dl>
+                <div>
+                  <dt>Custo total de produção</dt>
+                  <dd>{validQuote ? currency.format(productionCost) : '—'}</dd>
+                </div>
+              </dl>
+            </div>
+            {validQuote && roundedSale <= 0 && (
+              <p className="budget-status-hint">
+                O total precisa ser de pelo menos R$ 0,01 após arredondar.
+                Revise os custos.
+              </p>
+            )}
+          </section>
+
+          <section
+            className="tool-surface quote-proposal"
+            aria-label="Prévia e exportação"
+          >
+            <div className="quote-preview-head">
+              <h2>Prévia da proposta</h2>
+              <div className="quote-template-controls">
+                <div
+                  className="quote-theme-pills"
+                  role="group"
+                  aria-label="Estilo do orçamento"
+                >
+                  {quoteThemes.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-pressed={
+                        (proposal.quoteTheme || 'editorial') === item.id
+                      }
+                      onClick={() => setProposalField('quoteTheme', item.id)}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+                <div
+                  className="quote-accent-dots"
+                  role="group"
+                  aria-label="Cor de destaque do PDF"
+                >
+                  {quoteAccents.map((item) => (
+                    <button
+                      key={item.hex}
+                      type="button"
+                      title={item.label}
+                      aria-label={`Cor ${item.label}`}
+                      aria-pressed={
+                        (proposal.quoteAccent || '#ff6b4a') === item.hex
+                      }
+                      style={{ background: item.hex }}
+                      onClick={() => setProposalField('quoteAccent', item.hex)}
+                    />
+                  ))}
+                </div>
               </div>
             </div>
-          )}
-          {savedQuote ? (
-            <p className="budget-status-hint">
-              Proposta salva — sem custos neste lote. Edite os custos para
-              calcular um novo preço.
-            </p>
-          ) : (
-            !materials.length &&
-            !validQuote && (
-              <p className="budget-status-hint">
-                Adicione um insumo ou informe horas de trabalho em produção
-                para calcular o preço.
-              </p>
-            )
-          )}
-          {materials.length > 0 && !complete && (
-            <p className="budget-status-hint is-pending">
-              Complete os itens pendentes em insumos para fechar o preço
-              deste trabalho.
-            </p>
-          )}
-          <div
-            className="budget-breakdown"
-            hidden={!materials.length && !validQuote}
-          >
-            <dl id="quote-material-totals">
-              <div>
-                <dt>Materiais deste trabalho</dt>
-                <dd>{ready ? currency.format(total) : '—'}</dd>
-              </div>
-              <div>
-                <dt>Materiais por peça</dt>
-                <dd>{ready ? currency.format(total / pieces) : '—'}</dd>
-              </div>
-            </dl>
-            <dl>
-              <div>
-                <dt>Custo total de produção</dt>
-                <dd>{validQuote ? currency.format(productionCost) : '—'}</dd>
-              </div>
-            </dl>
-          </div>
-          {validQuote && roundedSale <= 0 && (
-            <p className="budget-status-hint">
-              O total precisa ser de pelo menos R$ 0,01 após arredondar.
-              Revise os custos.
-            </p>
-          )}
-        </section>
-      </div>
-      <div className="material-cost-workbench quote-proposal">
-        <section
-          className="tool-surface quote-editor"
-          aria-labelledby="quote-editor-title"
-        >
-          <h2 id="quote-editor-title" ref={proposalHeading} tabIndex={-1}>
-            Dados para o cliente
-          </h2>
-          {savedQuote && (
-            <p className="budget-status-hint">
-              A prévia mostra a proposta salva. Edite os custos para calcular
-              um novo preço.
-            </p>
-          )}
-          <div className="quote-expenses">
-            {(
-              [
-                ['seller', 'Seu nome ou ateliê'],
-                ['client', 'Cliente'],
-                ['project', 'Projeto ou serviço'],
-                ['validity', 'Válido até'],
-              ] as const
-            ).map(([key, label]) => (
-              <label key={key}>
-                {label}
-                <input
-                  type={key === 'validity' ? 'date' : 'text'}
-                  value={proposal[key]}
-                  onChange={(event) =>
-                    setProposalField(key, event.target.value)
-                  }
-                />
-              </label>
-            ))}
-          </div>
-          <label>
-            Prazo, pagamento e condições
-            <textarea
-              value={proposal.terms}
-              onChange={(event) =>
-                setProposalField('terms', event.target.value)
+            <article
+              className="quote-document"
+              data-theme={
+                (proposal.quoteTheme || 'editorial') as QuoteThemeId
               }
-            />
-          </label>
-          {!exportable && (
-            <p className="budget-status-hint is-pending">
-              Preencha o projeto e revise os custos para liberar a exportação.
-            </p>
-          )}
-          {archive.length > 0 && (
-            <details className="studio-disclosure">
-              <summary>Propostas anteriores ({archive.length})</summary>
-              <ul>
-                {archive.map(({ fields, total }, index) => (
-                  <li key={index}>
-                    {fields.project || 'Proposta sem nome'} ·{' '}
-                    {currency.format(total)}{' '}
-                    <button
-                      type="button"
-                      className="tool-secondary"
-                      onClick={() => restoreProposal(index)}
-                    >
-                      Reabrir {fields.project || 'proposta sem nome'}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-          <div className="quote-export-row">
-            <button
-              type="button"
-              className="tool-primary"
-              disabled={!exportable}
-              onClick={() => window.print()}
+              style={{ '--quote-accent': proposal.quoteAccent || '#ff6b4a' } as CSSProperties}
+              aria-label="Prévia do orçamento"
             >
-              <Printer size={16} aria-hidden="true" /> Exportar PDF
-            </button>
-            <button
-              type="button"
-              className="tool-secondary"
-              disabled={!exportable || downloading}
-              onClick={() => void exportPdf()}
-            >
-              <Download size={16} aria-hidden="true" />{' '}
-              {downloading ? 'Gerando PDF…' : 'Baixar PDF'}
-            </button>
-            {downloadError && <p role="alert">{downloadError}</p>}
-          </div>
-          <button
-            type="button"
-            className="tool-secondary"
-            disabled={proposalTotal === undefined || proposalTotal <= 0}
-            onClick={() => setConfirmArchive(true)}
-          >
-            <Archive size={16} aria-hidden="true" /> Salvar no histórico e
-            começar novo trabalho
-          </button>
-          <p className="budget-status-hint">
-            Salva esta proposta no histórico e limpa os custos para começar um
-            novo trabalho. Os materiais salvos como preset são mantidos.
-          </p>
-        </section>
-        <article className="quote-document" aria-label="Prévia do orçamento">
-            <header>
-              <p>{proposal.seller || 'Pincel Guia'}</p>
-              <h2>Orçamento</h2>
-            </header>
-            {proposal.client && (
-              <p>
-                Cliente <strong>{proposal.client}</strong>
-              </p>
-            )}
-            {proposal.validity && (
-              <p>
-                Válido até{' '}
-                <strong>
-                  {proposal.validity.split('-').reverse().join('/')}
-                </strong>
-              </p>
-            )}
-            <table>
-              <thead>
-                <tr>
-                  <th>Projeto ou serviço</th>
-                  <th>Peças</th>
-                  <th>Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>{proposal.project || 'Descreva seu projeto'}</td>
-                  <td>{proposalPieces ?? '—'}</td>
-                  <td>
+              <header className="quote-doc-banner">
+                <div className="quote-doc-brand">
+                  {proposal.quoteLogo ? (
+                    <img
+                      className="quote-doc-logo"
+                      src={proposal.quoteLogo}
+                      alt=""
+                    />
+                  ) : (
+                    <span className="quote-doc-monogram" aria-hidden="true">
+                      {studioInitials(proposal.seller.trim() || 'OR')}
+                    </span>
+                  )}
+                  <div>
+                    <strong>
+                      {proposal.seller.trim() || 'Seu ateliê'}
+                    </strong>
+                    <span>
+                      {proposal.contact.trim() ||
+                        'Impressão 3D, pintura e modelagem sob encomenda'}
+                    </span>
+                  </div>
+                </div>
+                <div className="quote-doc-title">
+                  <small>PROPOSTA</small>
+                  <h3>Orçamento</h3>
+                </div>
+              </header>
+              <div className="quote-doc-meta">
+                <div>
+                  <small>Para o cliente</small>
+                  <strong>{proposal.client.trim() || 'Não especificado'}</strong>
+                </div>
+                <div>
+                  <small>Emissor</small>
+                  <strong>{proposal.seller.trim() || 'Seu ateliê'}</strong>
+                </div>
+                <div>
+                  <small>Validade</small>
+                  <strong>
+                    {proposal.validity
+                      ? proposal.validity.split('-').reverse().join('/')
+                      : 'Sob consulta'}
+                  </strong>
+                </div>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Projeto ou serviço</th>
+                    <th>Peças</th>
+                    <th>Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>
+                      <strong>
+                        {proposal.project || 'Descreva seu projeto'}
+                      </strong>
+                      {proposalPieces !== undefined && (
+                        <small>
+                          Item sob encomenda · {proposalPieces}{' '}
+                          {proposalPieces === 1 ? 'peça' : 'peças'}
+                        </small>
+                      )}
+                    </td>
+                    <td>{proposalPieces ?? '—'}</td>
+                    <td>
+                      {proposalTotal === undefined
+                        ? '—'
+                        : currency.format(proposalTotal)}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <div className="quote-doc-total-box">
+                <div>
+                  <small>Total do investimento</small>
+                  <strong>
                     {proposalTotal === undefined
                       ? '—'
                       : currency.format(proposalTotal)}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-            {proposal.terms && (
-              <div>
-                <h3>Condições</h3>
-                <p>{proposal.terms}</p>
+                  </strong>
+                  {proposalTotal !== undefined &&
+                    proposalPieces !== undefined &&
+                    proposalPieces > 1 && (
+                      <span>
+                        {proposalPieces} ×{' '}
+                        {currency.format(
+                          roundCents(proposalTotal / proposalPieces),
+                        )}{' '}
+                        por unidade
+                      </span>
+                    )}
+                </div>
               </div>
-            )}
-          </article>
+              {proposal.terms && (
+                <div className="quote-doc-terms">
+                  <h4>Prazo, pagamento e condições</h4>
+                  <p>{proposal.terms}</p>
+                </div>
+              )}
+              <footer className="quote-doc-signature">
+                <span>
+                  {proposal.client.trim()
+                    ? `De acordo · ${proposal.client.trim()}`
+                    : 'Aceite do cliente'}
+                </span>
+                <span>Data: ____/____/______</span>
+              </footer>
+            </article>
+            <div className="quote-actions-footer">
+              {!exportable && (
+                <p className="budget-status-hint is-pending">
+                  Preencha o projeto e revise os custos para liberar a
+                  exportação.
+                </p>
+              )}
+              <div className="quote-export-row">
+                <button
+                  type="button"
+                  className="tool-primary"
+                  disabled={!exportable}
+                  onClick={() => window.print()}
+                >
+                  <Printer size={16} aria-hidden="true" /> Exportar PDF
+                </button>
+                <button
+                  type="button"
+                  className="tool-secondary"
+                  disabled={!exportable || downloading}
+                  onClick={() => void exportPdf()}
+                >
+                  <Download size={16} aria-hidden="true" />{' '}
+                  {downloading ? 'Gerando…' : 'Baixar PDF'}
+                </button>
+                <button
+                  type="button"
+                  className="tool-secondary"
+                  disabled={!exportable || downloading}
+                  onClick={() => void exportImage()}
+                >
+                  <ImageIcon size={16} aria-hidden="true" /> WhatsApp PNG
+                </button>
+                {downloadError && <p role="alert">{downloadError}</p>}
+              </div>
+              <button
+                type="button"
+                className="tool-secondary quote-archive-btn"
+                disabled={proposalTotal === undefined || proposalTotal <= 0}
+                onClick={() => setConfirmArchive(true)}
+              >
+                <Archive size={16} aria-hidden="true" /> Salvar no histórico e
+                começar novo trabalho
+              </button>
+              <small className="budget-status-hint">
+                Salva esta proposta no histórico e limpa os custos para começar
+                um novo trabalho. Os materiais salvos como preset são mantidos.
+              </small>
+            </div>
+          </section>
+        </aside>
       </div>
       {active && editor && (
         <MaterialEditor

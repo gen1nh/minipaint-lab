@@ -453,6 +453,16 @@
   justify-content: space-between;
   gap: 12px;
 }
+.academy-workshop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.academy-bench-stack {
+  display: grid;
+  gap: var(--space-section);
+}
 .academy-workshop-groups {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

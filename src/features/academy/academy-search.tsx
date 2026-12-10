@@ -235,7 +235,7 @@ export function AcademySearch({ onOpen }: { onOpen: (path: string) => void }) {
               : 'Nenhum resultado na Academia.'}
           </p>
           <ul className="academy-search-results" ref={resultList}>
-            {results.slice(0, limit).map((item) => {
+            {results.slice(0, limit).map((item, position) => {
               const Icon = kinds[item.kind];
               return (
                 <li key={item.kind + ':' + item.title + ':' + item.url}>
@@ -261,7 +261,11 @@ export function AcademySearch({ onOpen }: { onOpen: (path: string) => void }) {
                       data-kind={item.kind}
                     >
                       {item.videoId ? (
-                        <VideoCover id={item.videoId} />
+                        <VideoCover
+                          id={item.videoId}
+                          loading={position < 6 ? 'eager' : 'lazy'}
+                          fallback={<Icon size={22} aria-hidden="true" />}
+                        />
                       ) : (
                         <Icon size={22} aria-hidden="true" />
                       )}

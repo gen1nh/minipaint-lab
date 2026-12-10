@@ -49,7 +49,7 @@ type MediaVideo = {
   originalUrl?: string;
 };
 
-function VideoLink({ video }: { video: MediaVideo }) {
+function VideoLink({ video, eager = false }: { video: MediaVideo; eager?: boolean }) {
   return (
     <a
       className="academy-workshop-video"
@@ -59,7 +59,7 @@ function VideoLink({ video }: { video: MediaVideo }) {
       title={video.originalTitle}
     >
       <span className="academy-workshop-cover">
-        <VideoCover id={video.id} />
+        <VideoCover id={video.id} loading={eager ? 'eager' : 'lazy'} />
         <Play size={18} aria-hidden="true" />
       </span>
       <span className="academy-workshop-caption">
@@ -85,9 +85,9 @@ function VideoLink({ video }: { video: MediaVideo }) {
 function VideoGrid({ videos }: { videos: MediaVideo[] }) {
   return (
     <ul className="academy-workshop-grid">
-      {videos.map((video) => (
+      {videos.map((video, index) => (
         <li key={video.id}>
-          <VideoLink video={video} />
+          <VideoLink video={video} eager={index < 6} />
         </li>
       ))}
     </ul>

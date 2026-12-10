@@ -48,6 +48,20 @@ export const celModels: readonly CelModelEntry[] = [
     ],
   },
   {
+    id: 'goku',
+    title: 'Goku · nuvem voadora',
+    credit: '275728854 · Cults 3D',
+    link: 'https://cults3d.com/es/modelo-3d/arte/goku-bola-de-dragon',
+    parts: [{ file: 'goku-nube.glb' }],
+    zones: [
+      { id: 'clothes', label: 'Kimono', original: '#d46b26' },
+      { id: 'hair', label: 'Cabelo', original: '#24242a' },
+      { id: 'body', label: 'Pele', original: '#fedfcd' },
+      { id: 'stone', label: 'Faixa e punhos', original: '#214596' },
+      { id: 'base', label: 'Nuvem', original: '#f2ca46' },
+    ],
+  },
+  {
     id: 'marble',
     title: 'Homem · busto de mármore',
     credit: 'Poly Haven',

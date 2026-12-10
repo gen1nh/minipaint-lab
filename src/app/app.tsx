@@ -30,10 +30,24 @@ import { applyPageMetadata } from '../infrastructure/page-metadata';
 import { StudioShortcuts, type LabTool } from './studio-shortcuts';
 import { PageBackButton } from '../ui/page-back';
 import { StudioCursor } from '../ui/studio-cursor';
+import { StudioErrorBoundary } from '../ui/error-boundary';
 import { StudioHeading } from '../ui/studio-heading';
 
 type Page =
   'home' | 'laboratory' | 'academy' | 'search' | 'not-found' | LabTool;
+const loaders: Partial<Record<Page, () => Promise<unknown>>> = {
+  home: () => import('./studio-home'),
+  academy: () => import('../features/academy/academy'),
+  atelier: () => import('../features/paint-mixer/recipe-library'),
+  lab: () => import('../features/paint-mixer/mixer'),
+  colors: () => import('../features/color-tools/color-tools'),
+  cel: () => import('../features/cel-shading/cel-shading'),
+  search: () => import('../features/academy/academy-search'),
+  costs: () => import('../features/material-costs/material-costs'),
+};
+const preloadPage = (target: Page) => {
+  void loaders[target]?.();
+};
 const StudioHome = lazy(() =>
   import('./studio-home').then(({ StudioHome }) => ({ default: StudioHome })),
 );
@@ -391,6 +405,8 @@ export function App() {
                   href={item.href}
                   aria-label={item.label}
                   aria-current={item.current}
+                  onPointerEnter={() => preloadPage(item.target)}
+                  onFocus={() => preloadPage(item.target)}
                   onClick={(event) => followPage(event, item.target)}
                 >
                   {item.current && (
@@ -414,6 +430,8 @@ export function App() {
             <motion.button
               type="button"
               className="tool-primary studio-bar-cta"
+              onPointerEnter={() => preloadPage('lab')}
+              onFocus={() => preloadPage('lab')}
               onClick={() => go('lab')}
               whileHover={{ y: -1 }}
               whileTap={{ scale: 0.98 }}
@@ -440,13 +458,14 @@ export function App() {
               }}
             />
           )}
-          <Suspense
-            fallback={
-              <div className="workspace-loading">
-                <p role="status">Carregando ferramenta…</p>
-              </div>
-            }
-          >
+          <StudioErrorBoundary onHome={() => go('home')}>
+            <Suspense
+              fallback={
+                <div className="workspace-loading">
+                  <p role="status">Carregando ferramenta…</p>
+                </div>
+              }
+            >
             {visited.has('lab') && (
               <div className="page-panel" hidden={page !== 'lab'}>
                 <Mixer
@@ -525,9 +544,6 @@ export function App() {
                     )
                   }
                   onFind={(hex) => find(hex, true)}
-                  onMixColor={(hex) =>
-                    openMix([{ name: 'Cor da paleta', brand: '', hex, drops: 1 }])
-                  }
                   onOpen={go}
                 />
               </motion.div>
@@ -609,6 +625,7 @@ export function App() {
               </motion.div>
             )}
           </Suspense>
+          </StudioErrorBoundary>
         </main>
         <footer className="studio-footer">
           <div className="studio-footer-grid">

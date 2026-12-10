@@ -14,10 +14,14 @@ export type MaterialEntry = {
 
 export const proposalDefaults = {
   seller: '',
+  contact: '',
   client: '',
   project: '',
   validity: '',
   terms: '',
+  quoteTheme: 'editorial',
+  quoteAccent: '#ff6b4a',
+  quoteLogo: '',
   laborHours: '',
   hourlyRate: '',
   packaging: '',

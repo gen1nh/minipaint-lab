@@ -54,6 +54,9 @@ export function publicHtml(): Plugin {
         const title = escapeHtml(page.title);
         const description = escapeHtml(page.description);
         const url = origin ? escapeHtml(origin + path) : undefined;
+        const imageUrl = origin
+          ? escapeHtml(origin + '/artwork/bancada-plexi83-800.webp')
+          : '/artwork/bancada-plexi83-800.webp';
         const metadata = [
           '<meta name="description" content="' + description + '">',
           '<meta property="og:site_name" content="Pincel Guia">',
@@ -61,6 +64,8 @@ export function publicHtml(): Plugin {
           '<meta property="og:description" content="' + description + '">',
           '<meta property="og:type" content="website">',
           '<meta property="og:locale" content="pt_BR">',
+          '<meta property="og:image" content="' + imageUrl + '">',
+          '<meta name="twitter:card" content="summary_large_image">',
           ...(url
             ? [
                 '<link rel="canonical" href="' + url + '">',
