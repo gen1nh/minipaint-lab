@@ -1,0 +1,10 @@
+name = "pincel-guia-ai-style"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[ai]
+binding = "AI"
+
+[vars]
+ALLOWED_ORIGINS = "https://pincel-guia.vercel.app"
+HOURLY_LIMIT = "30"

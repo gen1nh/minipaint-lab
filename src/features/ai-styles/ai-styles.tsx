@@ -1,0 +1,661 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowUpRight,
+  Check,
+  Copy,
+  Download,
+  ImagePlus,
+  Sparkles,
+  Wand2,
+} from 'lucide-react';
+import {
+  buildStylePrompt,
+  findStylePreset,
+  stylePresets,
+} from '../../domain/ai-styles/style-presets';
+import {
+  defaultAiWorkerUrl,
+  generateAiStyleImage,
+  readAiWorkerUrl,
+  saveAiWorkerUrl,
+} from '../../infrastructure/ai-style-client';
+import { StudioHeading } from '../../ui/studio-heading';
+import { preparePhotoForStylize, renderLocalStyleStudy } from './local-stylizer';
+import './ai-styles.css';
+
+type ViewMode = 'compare' | 'result' | 'original';
+type ActiveSource = 'local' | 'ai';
+
+export function AiStyles({ onCel }: { onCel: () => void }) {
+  const [presetId, setPresetId] = useState<string>(stylePresets[0]!.id);
+  const [note, setNote] = useState('');
+  const [source, setSource] = useState<{
+    previewUrl: string;
+    aiBase64: string;
+    fileName: string;
+    width: number;
+    height: number;
+  } | null>(null);
+  const [localUrl, setLocalUrl] = useState('');
+  const [aiResult, setAiResult] = useState<{
+    imageDataUrl: string;
+    provider: string;
+    presetLabel: string;
+  } | null>(null);
+  const [activeSource, setActiveSource] = useState<ActiveSource>('local');
+  const [viewMode, setViewMode] = useState<ViewMode>('compare');
+  const [workerUrl, setWorkerUrl] = useState(readAiWorkerUrl);
+  const [disclosureOpen, setDisclosureOpen] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [busyLocal, setBusyLocal] = useState(false);
+  const [busyAi, setBusyAi] = useState(false);
+  const [statusMessage, setStatusMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState('');
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
+
+  const localRunId = useRef(0);
+  const aiAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      aiAbortRef.current?.abort();
+    };
+  }, []);
+
+  const preset = findStylePreset(presetId);
+  const fullPrompt = buildStylePrompt(preset.id, note);
+  const isCustomWorker = workerUrl.trim() !== defaultAiWorkerUrl;
+
+  async function applyLocalPreview(previewUrl: string, targetPresetId: string) {
+    const id = ++localRunId.current;
+    const chosen = findStylePreset(targetPresetId);
+    setBusyLocal(true);
+    setErrorMessage('');
+    try {
+      const styled = await renderLocalStyleStudy(
+        previewUrl,
+        chosen.localEffect,
+      );
+      if (localRunId.current !== id) return;
+      setLocalUrl(styled);
+      setActiveSource((prev) => (prev === 'ai' && aiResult ? 'ai' : 'local'));
+      setStatusMessage(
+        `Prévia local em "${chosen.label}" atualizada no navegador.`,
+      );
+    } catch (error) {
+      if (localRunId.current !== id) return;
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível processar a prévia local desta imagem.',
+      );
+      setStatusMessage('');
+    } finally {
+      if (localRunId.current === id) setBusyLocal(false);
+    }
+  }
+
+  async function handleFileSelect(file: File) {
+    setErrorMessage('');
+    setStatusMessage(`Carregando "${file.name}"...`);
+    setBusyLocal(true);
+    try {
+      const prepared = await preparePhotoForStylize(file);
+      setSource({
+        previewUrl: prepared.previewUrl,
+        aiBase64: prepared.aiBase64,
+        fileName: file.name,
+        width: prepared.width,
+        height: prepared.height,
+      });
+      setAiResult(null);
+      setActiveSource('local');
+      setViewMode('compare');
+      await applyLocalPreview(prepared.previewUrl, presetId);
+    } catch (error) {
+      setBusyLocal(false);
+      setStatusMessage('');
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível abrir esta foto. Tente um PNG, JPEG ou WebP.',
+      );
+    }
+  }
+
+  function selectPreset(nextId: string) {
+    setPresetId(nextId);
+    if (source) {
+      setActiveSource('local');
+      void applyLocalPreview(source.previewUrl, nextId);
+    }
+  }
+
+  async function handleGenerateAi() {
+    if (!source) {
+      setErrorMessage('Envie primeiro uma foto da miniatura ou peça 3D.');
+      return;
+    }
+    const cleanWorker = workerUrl.trim() || defaultAiWorkerUrl;
+    aiAbortRef.current?.abort();
+    const controller = new AbortController();
+    aiAbortRef.current = controller;
+    if (viewMode === 'original') setViewMode('compare');
+    setBusyAi(true);
+    setErrorMessage('');
+    setStatusMessage(`Gerando estudo "${preset.label}" com IA...`);
+    try {
+      const generated = await generateAiStyleImage({
+        workerUrl: cleanWorker,
+        imageBase64: source.aiBase64,
+        styleId: preset.id,
+        note,
+        width: source.width,
+        height: source.height,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      setAiResult({
+        imageDataUrl: generated.imageDataUrl,
+        provider: generated.provider,
+        presetLabel: preset.label,
+      });
+      setActiveSource('ai');
+      setViewMode('compare');
+      setStatusMessage(
+        `Estudo "${preset.label}" gerado com IA (${generated.provider}).`,
+      );
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      setErrorMessage(
+        error instanceof Error ? error.message : 'Falha ao gerar imagem na IA.',
+      );
+      setStatusMessage('');
+    } finally {
+      if (!controller.signal.aborted) setBusyAi(false);
+    }
+  }
+
+  async function handleCopyPrompt() {
+    try {
+      await navigator.clipboard.writeText(fullPrompt);
+      setCopiedPrompt(true);
+      setTimeout(() => setCopiedPrompt(false), 1800);
+    } catch {
+      setErrorMessage(
+        'Não foi possível copiar automaticamente. Selecione o texto do prompt abaixo.',
+      );
+    }
+  }
+
+  const displayedResultUrl =
+    activeSource === 'ai' && aiResult ? aiResult.imageDataUrl : localUrl;
+  const displayedResultLabel =
+    activeSource === 'ai' && aiResult
+      ? `IA · ${aiResult.presetLabel}`
+      : `Prévia local · ${preset.label}`;
+  const isGenerating = busyAi || (busyLocal && !localUrl);
+
+  return (
+    <div className="tool-page ai-styles-page">
+      <StudioHeading
+        title="Estilos com IA"
+        description="Envie a foto da miniatura ou peça impressa para imaginar acabamentos antes de ir para as tintas."
+      />
+
+      <div className="ai-styles-workbench">
+        <div className="ai-styles-controls">
+          <section
+            className="tool-surface ai-styles-card"
+            aria-label="Foto da peça"
+          >
+            <div className="studio-card-head">
+              <h2>1 · Foto de referência</h2>
+              <span className="studio-tag-pill">
+                {source ? `${source.width} × ${source.height} px` : 'Até 15 MB'}
+              </span>
+            </div>
+
+            {source ? (
+              <div className="ai-styles-photo-bar">
+                <div className="ai-styles-photo-meta">
+                  <img
+                    className="ai-styles-photo-thumb"
+                    src={source.previewUrl}
+                    alt=""
+                  />
+                  <div className="ai-styles-photo-text">
+                    <strong>{source.fileName}</strong>
+                    <small>
+                      {source.width} × {source.height} px · pronta para estudo
+                    </small>
+                  </div>
+                </div>
+                <label className="image-upload is-loaded">
+                  <span className="image-upload-badge" aria-hidden="true">
+                    <ImagePlus size={16} />
+                  </span>
+                  <strong>Trocar foto</strong>
+                  <input
+                    type="file"
+                    aria-label="Foto da miniatura ou peça"
+                    accept="image/png,image/jpeg,image/webp,image/*"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (file) void handleFileSelect(file);
+                      event.target.value = '';
+                    }}
+                  />
+                </label>
+              </div>
+            ) : (
+              <label className="image-upload ai-styles-upload-compact">
+                <span className="image-upload-badge" aria-hidden="true">
+                  <ImagePlus size={22} />
+                </span>
+                <strong>Selecionar foto da miniatura ou impressão 3D</strong>
+                <small>PNG, JPEG ou WebP · processada direto no navegador</small>
+                <input
+                  type="file"
+                  aria-label="Foto da miniatura ou peça"
+                  accept="image/png,image/jpeg,image/webp,image/*"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) void handleFileSelect(file);
+                    event.target.value = '';
+                  }}
+                />
+              </label>
+            )}
+          </section>
+
+          <section
+            className="tool-surface ai-styles-card"
+            aria-label="Estilo e geração"
+          >
+            <div className="studio-card-head">
+              <h2>2 · Estilo de pintura</h2>
+              <span className="studio-tag-pill">{preset.label}</span>
+            </div>
+
+            <div
+              className="ai-style-presets"
+              role="group"
+              aria-label="Estilos de pintura"
+            >
+              {stylePresets.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="ai-style-preset"
+                  aria-pressed={preset.id === item.id}
+                  onClick={() => selectPreset(item.id)}
+                >
+                  <strong>{item.label}</strong>
+                  <small>{item.subtitle}</small>
+                </button>
+              ))}
+            </div>
+
+            <p className="ai-styles-note">{preset.description}</p>
+
+            <label className="ai-styles-field">
+              <span>Preferência de paleta ou detalhe (opcional)</span>
+              <input
+                type="text"
+                maxLength={140}
+                placeholder="Ex.: armadura azul com capa vermelha"
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+              />
+            </label>
+
+            <details
+              className="studio-disclosure ai-worker-disclosure"
+              open={disclosureOpen}
+              onToggle={(event) => setDisclosureOpen(event.currentTarget.open)}
+            >
+              <summary>
+                <span>Ver ou copiar prompt do estilo</span>
+                <span className="ai-styles-worker-pill is-ready">
+                  IA pronta
+                </span>
+              </summary>
+              <div className="ai-worker-body">
+                <div className="ai-worker-prompt-head">
+                  <span>Prompt sugerido</span>
+                  <button
+                    type="button"
+                    className="tool-secondary"
+                    onClick={() => void handleCopyPrompt()}
+                  >
+                    {copiedPrompt ? (
+                      <>
+                        <Check size={14} aria-hidden="true" /> Copiado
+                      </>
+                    ) : (
+                      <>
+                        <Copy size={14} aria-hidden="true" /> Copiar prompt
+                      </>
+                    )}
+                  </button>
+                </div>
+                <textarea
+                  aria-label="Prompt completo do estilo"
+                  rows={4}
+                  readOnly
+                  value={fullPrompt}
+                />
+                <p className="ai-styles-note">
+                  A IA gratuita integrada gera um estudo rápido com detalhe
+                  simplificado. Para acabamento mais detalhado e fiel,
+                  recomendamos copiar este prompt e usar junto da foto no
+                  ChatGPT, Gemini ou outra IA avançada.
+                </p>
+
+                <div className="ai-worker-advanced">
+                  <button
+                    type="button"
+                    className="ai-worker-advanced-toggle"
+                    aria-expanded={advancedOpen}
+                    onClick={() => setAdvancedOpen((prev) => !prev)}
+                  >
+                    {advancedOpen
+                      ? 'Ocultar servidor próprio (avançado)'
+                      : 'Usar servidor próprio (avançado)'}
+                  </button>
+
+                  {advancedOpen && (
+                    <div className="ai-worker-advanced-fields">
+                      <label className="ai-styles-field">
+                        <span>URL do Worker (Cloudflare)</span>
+                        <input
+                          type="url"
+                          placeholder={defaultAiWorkerUrl}
+                          value={workerUrl}
+                          onChange={(event) => {
+                            const next = event.target.value;
+                            setWorkerUrl(next);
+                            saveAiWorkerUrl(next);
+                          }}
+                        />
+                      </label>
+                      {isCustomWorker && (
+                        <button
+                          type="button"
+                          className="tool-secondary"
+                          onClick={() => {
+                            setWorkerUrl(defaultAiWorkerUrl);
+                            saveAiWorkerUrl('');
+                          }}
+                        >
+                          Restaurar servidor padrão
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </details>
+
+            <div className="ai-style-actions">
+              <button
+                type="button"
+                className="tool-secondary ai-btn-local"
+                disabled={!source || busyLocal || busyAi}
+                onClick={() =>
+                  source && void applyLocalPreview(source.previewUrl, preset.id)
+                }
+              >
+                <Wand2 size={16} aria-hidden="true" />
+                {busyLocal ? 'Processando...' : 'Prévia local'}
+              </button>
+
+              <button
+                type="button"
+                className="tool-primary ai-btn-generate"
+                disabled={busyAi}
+                onClick={() => void handleGenerateAi()}
+              >
+                <Sparkles size={16} aria-hidden="true" />
+                {busyAi ? 'Imaginando...' : 'Imaginar com IA'}
+              </button>
+            </div>
+          </section>
+
+          <section
+            className="tool-surface ai-styles-bridge"
+            aria-label="Prévia manual 2D e 3D"
+          >
+            <div className="ai-styles-bridge-copy">
+              <strong>Prefere testar 5 tons manualmente em regiões?</strong>
+              <span>
+                Ajuste sombras e luzes no boneco 2D ou modelo 3D local.
+              </span>
+            </div>
+            <button type="button" className="tool-secondary" onClick={onCel}>
+              Abrir prévia manual 2D e 3D{' '}
+              <ArrowUpRight size={16} aria-hidden="true" />
+            </button>
+          </section>
+        </div>
+
+        <section
+          className="tool-surface ai-styles-stage"
+          aria-label="Prévia do estudo visual"
+        >
+          <div className="studio-card-head">
+            <div className="ai-styles-stage-title">
+              <h2>Estudo visual</h2>
+              <span className="studio-tag-pill">
+                {!source
+                  ? 'Aguardando foto'
+                  : busyAi
+                    ? 'Processando IA'
+                    : activeSource === 'ai' && aiResult
+                      ? 'IA Cloudflare'
+                      : 'Local no navegador'}
+              </span>
+            </div>
+
+            {source && (
+              <div className="ai-styles-stage-controls">
+                <div
+                  className="tool-modes"
+                  role="group"
+                  aria-label="Modo de visualização"
+                >
+                  {(
+                    [
+                      ['compare', 'Lado a lado'],
+                      ['result', 'Estudo'],
+                      ['original', 'Original'],
+                    ] as const
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      aria-pressed={viewMode === mode}
+                      onClick={() => setViewMode(mode)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {aiResult && (
+                  <div
+                    className="tool-modes"
+                    role="group"
+                    aria-label="Fonte do estudo"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={activeSource === 'local'}
+                      onClick={() => setActiveSource('local')}
+                    >
+                      Local
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={activeSource === 'ai'}
+                      onClick={() => setActiveSource('ai')}
+                    >
+                      IA
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {errorMessage && (
+            <p className="ai-styles-alert" role="alert">
+              {errorMessage}
+            </p>
+          )}
+          {statusMessage && !errorMessage && !isGenerating && (
+            <p className="ai-styles-status" role="status">
+              {statusMessage}
+            </p>
+          )}
+
+          {!source ? (
+            <div className="ai-styles-empty">
+              <h3>Compare sua peça antes de abrir os frascos</h3>
+              <p>
+                Suba a foto da miniatura ou escultura 3D ao lado. Ao carregar, o
+                estudo aparece aqui na hora.
+              </p>
+              <ol className="ai-styles-steps">
+                <li>
+                  <span className="ai-styles-step-num" aria-hidden="true">
+                    1
+                  </span>
+                  <span>
+                    <strong>Prévia local gratuita:</strong> separa volumes de
+                    luz, temperatura e traços sem depender de servidor.
+                  </span>
+                </li>
+                <li>
+                  <span className="ai-styles-step-num" aria-hidden="true">
+                    2
+                  </span>
+                  <span>
+                    <strong>Geração por IA gratuita:</strong> já vem pronta no
+                    site para visualização rápida de cores e luz. Para
+                    resultados mais detalhados, recomendamos copiar o prompt e
+                    usar no ChatGPT ou Gemini.
+                  </span>
+                </li>
+              </ol>
+            </div>
+          ) : (
+            <>
+              <div
+                className={
+                  viewMode === 'compare'
+                    ? 'ai-styles-gallery is-compare'
+                    : 'ai-styles-gallery'
+                }
+              >
+                {(viewMode === 'compare' || viewMode === 'original') && (
+                  <figure className="ai-styles-frame">
+                    <div className="ai-styles-media-slot">
+                      <img
+                        src={source.previewUrl}
+                        alt="Foto original enviada para estudo"
+                        loading="eager"
+                      />
+                    </div>
+                    <figcaption>
+                      <span>Original</span>
+                      <span>{source.fileName}</span>
+                    </figcaption>
+                  </figure>
+                )}
+
+                {(viewMode === 'compare' || viewMode === 'result') && (
+                  <figure
+                    className={
+                      isGenerating
+                        ? 'ai-styles-frame is-loading'
+                        : 'ai-styles-frame'
+                    }
+                  >
+                    <div className="ai-styles-media-slot">
+                      {(displayedResultUrl || source.previewUrl) && (
+                        <img
+                          className={isGenerating ? 'is-ghost' : undefined}
+                          src={displayedResultUrl || source.previewUrl}
+                          alt={
+                            isGenerating
+                              ? ''
+                              : `Estudo visual no estilo ${preset.label}`
+                          }
+                          loading="eager"
+                        />
+                      )}
+                      {isGenerating && (
+                        <>
+                          <div
+                            className="ai-styles-loading-sheen"
+                            aria-hidden="true"
+                          />
+                          <div
+                            className="ai-styles-loading-pill"
+                            role="status"
+                            aria-live="polite"
+                          >
+                            <Sparkles
+                              className="ai-styles-loading-icon"
+                              size={16}
+                              aria-hidden="true"
+                            />
+                            <span>
+                              {busyAi
+                                ? 'Imaginando com IA...'
+                                : 'Processando prévia...'}
+                            </span>
+                            <span
+                              className="ai-styles-loading-track"
+                              aria-hidden="true"
+                            />
+                          </div>
+                        </>
+                      )}
+                    </div>
+                    <figcaption>
+                      <span>
+                        {busyAi
+                          ? `Gerando com IA · ${preset.label}`
+                          : displayedResultLabel}
+                      </span>
+                    </figcaption>
+                  </figure>
+                )}
+              </div>
+
+              <div className="ai-styles-footer">
+                <p className="ai-styles-disclaimer">
+                  Estudo digital simplificado de luz e paleta (não mede
+                  cobertura física). Para traços mais detalhados, copie o prompt
+                  pronto e gere com sua foto no ChatGPT ou Gemini.
+                </p>
+                {displayedResultUrl && !isGenerating && (
+                  <a
+                    className="tool-secondary"
+                    href={displayedResultUrl}
+                    download={`estudo-${preset.id}.png`}
+                  >
+                    <Download size={16} aria-hidden="true" /> Baixar estudo
+                  </a>
+                )}
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
