@@ -30,10 +30,25 @@ import { applyPageMetadata } from '../infrastructure/page-metadata';
 import { StudioShortcuts, type LabTool } from './studio-shortcuts';
 import { PageBackButton } from '../ui/page-back';
 import { StudioCursor } from '../ui/studio-cursor';
+import { StudioErrorBoundary } from '../ui/error-boundary';
 import { StudioHeading } from '../ui/studio-heading';
 
 type Page =
   'home' | 'laboratory' | 'academy' | 'search' | 'not-found' | LabTool;
+const loaders: Partial<Record<Page, () => Promise<unknown>>> = {
+  home: () => import('./studio-home'),
+  academy: () => import('../features/academy/academy'),
+  atelier: () => import('../features/paint-mixer/recipe-library'),
+  lab: () => import('../features/paint-mixer/mixer'),
+  colors: () => import('../features/color-tools/color-tools'),
+  ai: () => import('../features/ai-styles/ai-styles'),
+  cel: () => import('../features/cel-shading/cel-shading'),
+  search: () => import('../features/academy/academy-search'),
+  costs: () => import('../features/material-costs/material-costs'),
+};
+const preloadPage = (target: Page) => {
+  void loaders[target]?.();
+};
 const StudioHome = lazy(() =>
   import('./studio-home').then(({ StudioHome }) => ({ default: StudioHome })),
 );
@@ -57,6 +72,11 @@ const ColorTools = lazy(() =>
     default: ColorTools,
   })),
 );
+const AiStyles = lazy(() =>
+  import('../features/ai-styles/ai-styles').then(({ AiStyles }) => ({
+    default: AiStyles,
+  })),
+);
 const CelShading = lazy(() =>
   import('../features/cel-shading/cel-shading').then(({ CelShading }) => ({
     default: CelShading,
@@ -78,6 +98,7 @@ const pages = {
   academy: 'academia',
   lab: 'misturar-tintas',
   colors: 'encontrar-cores',
+  ai: 'estilos-ia',
   cel: 'cel-shading',
   atelier: 'meu-atelie',
   costs: 'orcamento',
@@ -153,7 +174,11 @@ export function App() {
     drops?: number;
   }>();
   const inLabTool =
-    page === 'lab' || page === 'colors' || page === 'cel' || page === 'atelier';
+    page === 'lab' ||
+    page === 'colors' ||
+    page === 'ai' ||
+    page === 'cel' ||
+    page === 'atelier';
   const mixDirty = useRef(Boolean(draft));
   const onMixDirty = useCallback((dirty: boolean) => { mixDirty.current = dirty; }, []);
   const [pendingMix, setPendingMix] = useState<(() => void) | null>(null);
@@ -225,6 +250,7 @@ export function App() {
       costs: 'Voltar ao orçamento',
       academy: 'Voltar à aula',
       lab: 'Voltar à mistura',
+      ai: 'Voltar aos estilos',
       cel: 'Voltar ao cel shading',
       colors: 'Voltar à busca de cores',
       atelier: 'Voltar ao ateliê',
@@ -234,7 +260,7 @@ export function App() {
       originLabel && next === 'academy' && destination
         ? { academyReturn: { label: originLabel } }
         : originLabel &&
-            ['lab', 'colors', 'cel', 'atelier', 'costs'].includes(next)
+            ['lab', 'colors', 'ai', 'cel', 'atelier', 'costs'].includes(next)
           ? { toolReturn: originLabel }
           : null;
     if (returnFocus) updateStudioHistory({ returnFocus });
@@ -391,6 +417,8 @@ export function App() {
                   href={item.href}
                   aria-label={item.label}
                   aria-current={item.current}
+                  onPointerEnter={() => preloadPage(item.target)}
+                  onFocus={() => preloadPage(item.target)}
                   onClick={(event) => followPage(event, item.target)}
                 >
                   {item.current && (
@@ -414,6 +442,8 @@ export function App() {
             <motion.button
               type="button"
               className="tool-primary studio-bar-cta"
+              onPointerEnter={() => preloadPage('lab')}
+              onFocus={() => preloadPage('lab')}
               onClick={() => go('lab')}
               whileHover={{ y: -1 }}
               whileTap={{ scale: 0.98 }}
@@ -440,13 +470,14 @@ export function App() {
               }}
             />
           )}
-          <Suspense
-            fallback={
-              <div className="workspace-loading">
-                <p role="status">Carregando ferramenta…</p>
-              </div>
-            }
-          >
+          <StudioErrorBoundary onHome={() => go('home')}>
+            <Suspense
+              fallback={
+                <div className="workspace-loading">
+                  <p role="status">Carregando ferramenta…</p>
+                </div>
+              }
+            >
             {visited.has('lab') && (
               <div className="page-panel" hidden={page !== 'lab'}>
                 <Mixer
@@ -470,6 +501,11 @@ export function App() {
             {visited.has('colors') && (
               <div className="page-panel" hidden={page !== 'colors'}>
                 <ColorTools request={colorRequest} onMix={openMix} />
+              </div>
+            )}
+            {visited.has('ai') && (
+              <div className="page-panel" hidden={page !== 'ai'}>
+                <AiStyles onCel={() => go('cel')} />
               </div>
             )}
             {visited.has('cel') && (
@@ -525,9 +561,6 @@ export function App() {
                     )
                   }
                   onFind={(hex) => find(hex, true)}
-                  onMixColor={(hex) =>
-                    openMix([{ name: 'Cor da paleta', brand: '', hex, drops: 1 }])
-                  }
                   onOpen={go}
                 />
               </motion.div>
@@ -566,7 +599,7 @@ export function App() {
                 />
                 <StudioShortcuts onOpen={go} />
               </motion.div>
-            ) : ['lab', 'colors', 'cel', 'costs'].includes(
+            ) : ['lab', 'colors', 'ai', 'cel', 'costs'].includes(
                 page,
               ) ? null : page === 'atelier' ? (
               <motion.div
@@ -609,6 +642,7 @@ export function App() {
               </motion.div>
             )}
           </Suspense>
+          </StudioErrorBoundary>
         </main>
         <footer className="studio-footer">
           <div className="studio-footer-grid">

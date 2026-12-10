@@ -59,6 +59,12 @@ export const publicPages = {
     description:
       'Compare uma cor com tintas do catálogo e extraia uma paleta de cores de uma imagem de referência.',
   },
+  '/estilos-ia': {
+    title: 'Estilos de pintura com IA | Pincel Guia',
+    heading: 'Estilos com IA',
+    description:
+      'Envie uma foto da miniatura e visualize variações de cel shading, NMM, OSL e grimdark.',
+  },
   '/cel-shading': {
     title: 'Paleta de cel shading para miniaturas | Pincel Guia',
     heading: 'Cel shading para miniaturas',

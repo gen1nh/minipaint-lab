@@ -178,32 +178,6 @@ export const benchGuides = benchGuideSelections.map((guide) => ({
   })),
 }));
 
-const kitVideo = {
-  id: 'l_2mVl3eYkk',
-  title: 'Materiais básicos para pintar miniaturas',
-  creator: 'ZukaVerso: Rpg e Boardgames',
-  language: 'Português',
-} satisfies WorkshopVideo;
-
-const kitSelections = [
-  kitVideo,
-  {
-    id: 'SyJHZIdp-Yo',
-    title: 'Guia rápido de materiais para iniciantes',
-    creator: 'Pintando Miniaturas',
-    language: 'Português',
-  },
-] satisfies WorkshopVideo[];
-
-export const kitVideos = kitSelections.map((video) => ({
-  ...video,
-  ...externalVideoSource(
-    video.id,
-    'Materiais para a primeira pintura',
-    'Iniciante',
-  ),
-}));
-
 export const practiceVideoIds = [
   'Gcqhhwq6nHc',
   'lwJtzvME6KA',

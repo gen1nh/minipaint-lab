@@ -19,6 +19,7 @@ const routeModules: Record<string, string> = {
   '/misturar-tintas': '/src/features/paint-mixer/mixer.tsx',
   '/meu-atelie': '/src/features/paint-mixer/recipe-library.tsx',
   '/encontrar-cores': '/src/features/color-tools/color-tools.tsx',
+  '/estilos-ia': '/src/features/ai-styles/ai-styles.tsx',
   '/cel-shading': '/src/features/cel-shading/cel-shading.tsx',
   '/orcamento': '/src/features/material-costs/material-costs.tsx',
   '/custos-de-materiais': '/src/features/material-costs/material-costs.tsx',
@@ -54,6 +55,9 @@ export function publicHtml(): Plugin {
         const title = escapeHtml(page.title);
         const description = escapeHtml(page.description);
         const url = origin ? escapeHtml(origin + path) : undefined;
+        const imageUrl = origin
+          ? escapeHtml(origin + '/artwork/bancada-plexi83-800.webp')
+          : '/artwork/bancada-plexi83-800.webp';
         const metadata = [
           '<meta name="description" content="' + description + '">',
           '<meta property="og:site_name" content="Pincel Guia">',
@@ -61,6 +65,8 @@ export function publicHtml(): Plugin {
           '<meta property="og:description" content="' + description + '">',
           '<meta property="og:type" content="website">',
           '<meta property="og:locale" content="pt_BR">',
+          '<meta property="og:image" content="' + imageUrl + '">',
+          '<meta name="twitter:card" content="summary_large_image">',
           ...(url
             ? [
                 '<link rel="canonical" href="' + url + '">',

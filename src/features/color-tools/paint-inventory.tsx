@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Camera } from 'lucide-react';
 import { searchCatalog, type CatalogPaint } from '../../domain/color/catalog';
 import {
   paintKey,
@@ -79,27 +80,34 @@ export function PaintInventory({ paints }: { paints: CatalogPaint[] }) {
     <section className="tool-surface">
       <h2>Minhas tintas</h2>
       <p>O estoque e a leitura dos rótulos ficam no seu navegador.</p>
-      <label>
-        Buscar no catálogo
-        <SearchField
-          value={query}
-          onChange={setQuery}
-          placeholder="Marca, nome ou código"
-        />
-      </label>
-      <label>
-        Ler rótulo de uma foto
-        <input
-          type="file"
-          accept="image/*"
-          disabled={reading}
-          onChange={(event) => {
-            const file = event.currentTarget.files?.[0];
-            if (file) void readLabel(file);
-            event.currentTarget.value = '';
-          }}
-        />
-      </label>
+      <div className="inventory-toolbar">
+        <label className="inventory-search">
+          Buscar no catálogo
+          <SearchField
+            value={query}
+            onChange={setQuery}
+            placeholder="Marca, nome ou código"
+          />
+        </label>
+        <label className="image-upload is-loaded inventory-upload">
+          <span className="image-upload-badge" aria-hidden="true">
+            <Camera size={16} />
+          </span>
+          <strong>
+            {reading ? 'Lendo o rótulo…' : 'Ler rótulo de uma foto'}
+          </strong>
+          <input
+            type="file"
+            accept="image/*"
+            disabled={reading}
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              if (file) void readLabel(file);
+              event.currentTarget.value = '';
+            }}
+          />
+        </label>
+      </div>
       {(reading || message) && (
         <p role="status">{reading ? 'Lendo o rótulo…' : message}</p>
       )}

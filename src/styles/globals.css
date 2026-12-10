@@ -508,14 +508,25 @@ input[type='color'] {
   display: block;
   aspect-ratio: var(--cover-ratio);
   overflow: hidden;
-  background: var(--field);
+  background: linear-gradient(
+    115deg,
+    var(--field) 25%,
+    var(--surface-raised) 50%,
+    var(--field) 75%
+  );
 }
 .media-card-cover img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 280ms ease-out;
+  opacity: 0;
+  transition:
+    opacity 180ms ease-out,
+    transform 280ms ease-out;
+}
+.media-card-cover img[data-loaded='true'] {
+  opacity: 1;
 }
 .media-card:hover .media-card-cover img {
   transform: scale(1.025);

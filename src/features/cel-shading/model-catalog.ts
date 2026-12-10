@@ -1,4 +1,13 @@
-import type { Region } from './artwork-colors';
+export type Region =
+  | 'hair'
+  | 'body'
+  | 'clothes'
+  | 'stone'
+  | 'terrain'
+  | 'lantern'
+  | 'base';
+
+export type RegionPalettes = Partial<Record<Region, readonly string[]>>;
 
 type ModelPart = {
   file: string;

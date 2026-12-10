@@ -32,6 +32,31 @@
   background: var(--surface);
   box-shadow: inset 0 1px 0 var(--rim);
 }
+.studio-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.studio-card-head h2 {
+  margin: 0;
+  font-size: 1.08rem;
+  letter-spacing: -0.01em;
+}
+.studio-tag-pill {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent-brand) 16%, var(--bg));
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-brand) 40%, transparent);
+  font: 600 0.76rem/1.2 var(--font-code);
+}
+.studio-tag-pill.is-neutral {
+  background: var(--field);
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--rim);
+}
 .tool-modes {
   display: inline-flex;
   flex-wrap: wrap;
@@ -556,9 +581,22 @@
   grid-area: editor;
 }
 .cel-preview {
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-panel);
   grid-area: preview;
+  position: sticky;
+  top: 88px;
   background: var(--surface);
+}
+.cel-preview-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.cel-artwork-label {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--muted);
 }
 
 .cel-tones {
@@ -577,17 +615,47 @@
 .cel-settings {
   gap: 8px;
 }
-.cel-settings h2 {
-  font-size: 1rem;
+.cel-settings h2,
+.cel-settings h3 {
+  margin: 0;
+  font-size: 0.96rem;
+  color: var(--muted);
 }
 .cel-tones p {
   margin: 0;
 }
+.cel-application-guide {
+  display: grid;
+  gap: 8px;
+  margin: 6px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--rim);
+  list-style: none;
+}
+.cel-application-guide li {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--rim);
+  font-size: 0.84rem;
+}
+.cel-application-guide strong {
+  color: var(--text);
+  font-size: 0.84rem;
+}
+.cel-application-guide span {
+  color: var(--muted);
+  line-height: 1.45;
+}
 .cel-stage {
   width: 100%;
   overflow: hidden;
-
-  box-shadow: 0 0 0 1px var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow:
+    inset 0 0 0 1px var(--rim),
+    0 12px 28px rgba(0, 0, 0, 0.28);
   background: var(--print-paper);
 }
 .cel-artwork-loading {
@@ -603,9 +671,21 @@
 }
 .cel-artwork {
   display: grid;
-  gap: 8px;
-  justify-items: start;
+  gap: 10px;
+  justify-items: stretch;
   min-width: 0;
+}
+.cel-artwork-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+.cel-artwork-toggle {
+  flex: 0 0 auto;
+  min-height: var(--control-height);
 }
 .cel-artwork-image {
   display: block;
@@ -617,7 +697,8 @@
   font-size: 0.75rem;
 }
 .cel-artwork-select {
-  width: 100%;
+  flex: 1 1 11rem;
+  min-width: 0;
 }
 .cel-regions {
   display: flex;
@@ -921,11 +1002,14 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-@media (max-width: 1119px) {
+@media (max-width: 900px) {
   .cel-workbench {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'editor' 'preview' 'tones';
     grid-template-rows: auto;
+  }
+  .cel-preview {
+    position: static;
   }
 }
 @media (max-width: 520px) {
@@ -1172,20 +1256,52 @@
   gap: 0.3rem;
 }
 .color-correction {
-  grid-template-columns: minmax(0, 1.35fr) minmax(240px, 1fr);
+  grid-template-columns: minmax(0, 1.2fr) minmax(260px, 1fr);
   align-items: center;
   gap: var(--space-panel);
   padding: clamp(14px, 2vw, 20px);
 }
+.color-correction .color-field-sample {
+  min-height: clamp(6.5rem, 11vw, 8.5rem);
+}
 .color-correction .tool-settings {
+  gap: 12px;
+}
+.correction-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
   gap: 10px;
 }
-.color-correction .tool-settings label {
+.correction-drops {
+  flex: 1 1 9.5rem;
+  min-width: 0;
   font-size: 0.85rem;
 }
 .color-correction .tool-settings input[type='number'] {
   background: var(--bg);
   box-shadow: inset 0 0 0 1px var(--rim);
+}
+.inventory-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.inventory-search {
+  flex: 1 1 15rem;
+  min-width: 0;
+}
+.inventory-upload {
+  flex: 0 0 auto;
+  min-height: var(--control-height);
+  width: auto;
+  margin: 0;
+}
+.inventory-upload strong {
+  font-size: 0.86rem;
+  font-weight: 600;
 }
 .correction-grid {
   display: grid;
@@ -1342,13 +1458,6 @@
   }
 }
 
-@media (min-width: 1120px) {
-  .cel-artwork {
-    width: min(100%, 420px);
-    margin-inline: auto;
-  }
-}
-
 .filter-panel,
 .studio-filter-bar--panel {
   display: grid;
@@ -1485,7 +1594,22 @@
 
 .cel-model {
   display: grid;
-  gap: var(--space-inline);
+  gap: 12px;
+}
+.cel-model-select-label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.cel-model-select-label select {
+  min-height: var(--control-height);
+  padding: 6px 12px;
+  border-radius: var(--radius-control);
+  background: var(--field);
+  color: var(--text);
+  font-weight: 600;
 }
 .cel-model > img,
 .cel-model-viewport {
@@ -1494,10 +1618,64 @@
   object-fit: contain;
   background: var(--field);
   border-radius: var(--radius-panel);
+  box-shadow: inset 0 0 0 1px var(--rim);
+  transition: background-color var(--motion-ui);
 }
 .cel-model-viewport canvas {
   display: block;
   width: 100%;
   height: 100%;
   touch-action: none;
+}
+.cel-model-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.cel-toolbar-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-control);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--rim);
+}
+.cel-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: calc(var(--radius-control) - 3px);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.77rem;
+  font-weight: 600;
+  line-height: 1;
+  transition:
+    background-color var(--motion-ui),
+    color var(--motion-ui);
+}
+.cel-tool-btn:hover {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+.cel-tool-icon {
+  min-width: 32px;
+  padding-inline: 7px;
+}
+.cel-tool-btn[aria-pressed='true'],
+.cel-tool-btn[aria-pressed='true']:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.cel-model-sliders {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 12px;
 }

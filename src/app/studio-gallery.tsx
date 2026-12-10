@@ -161,18 +161,21 @@ export function StudioGallery() {
                   </motion.button>
                 )}
                 <figcaption>
-                  <small className="studio-study-technique">
-                    {study.technique}
-                  </small>
+                  <div className="studio-study-meta">
+                    <small className="studio-study-technique">
+                      {study.technique}
+                    </small>
+                    <small>
+                      {study.credit} · {study.language}
+                    </small>
+                  </div>
                   <h3>{study.title}</h3>
-                  <small>
-                    {study.credit} · {study.language}
-                  </small>
                   <a
+                    className="studio-study-link"
                     href={youtubeWatchUrl(study.video)}
                     aria-label={'Ver no YouTube: ' + study.title}
                   >
-                    <Youtube size={17} aria-hidden="true" /> Ver no YouTube
+                    <Youtube size={15} aria-hidden="true" /> Ver no YouTube
                   </a>
                 </figcaption>
               </figure>

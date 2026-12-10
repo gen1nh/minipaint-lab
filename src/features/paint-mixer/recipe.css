@@ -20,16 +20,33 @@
   grid-area: preview;
   display: grid;
   align-content: start;
-  gap: var(--space-group);
+  gap: 8px;
+  padding: 14px 16px;
+}
+@container mixing-layout (width >= 800px) {
+  .mix-workbench {
+    align-items: start;
+  }
+  .mix-preview {
+    position: sticky;
+    top: 88px;
+    align-self: start;
+  }
+}
+.mix-title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 
 .mix-result-swatch {
-  min-height: clamp(128px, 17vw, 250px);
+  min-height: clamp(76px, 7.5vw, 108px);
 }
 .mix-preview-panel > .mix-result-swatch {
   display: flex;
   align-items: end;
-  padding: clamp(10px, 1.6vw, 20px);
+  padding: clamp(8px, 1.2vw, 14px);
 }
 .mix-result-swatch output {
   border-radius: var(--radius-control);
@@ -47,13 +64,6 @@
   font-size: 0.72rem;
   font-weight: 600;
   color: var(--color-badge-muted);
-}
-.mix-ingredient-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 12px;
 }
 .mix-ingredients {
   display: grid;
@@ -389,7 +399,7 @@
 .mix-preview-panel,
 .primer-preview {
   display: grid;
-  gap: 12px;
+  gap: 8px;
 }
 .mix-preview-tabs {
   display: grid;
@@ -496,9 +506,9 @@
 
 .mix-nearest {
   display: grid;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
-  padding: 10px 12px;
+  padding: 8px 10px;
 
   background: var(--bg);
 }
@@ -533,7 +543,7 @@
   flex-wrap: wrap;
   gap: 8px;
   justify-content: end;
-  margin-top: 16px;
+  margin-top: 4px;
 }
 .mix-actions > * {
   flex: 1 1 9.5rem;

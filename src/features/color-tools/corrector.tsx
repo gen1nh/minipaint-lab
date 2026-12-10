@@ -65,36 +65,38 @@ export function Corrector({
           />
         </div>
         <div className="tool-settings">
-          <label>
-            Gotas de tinta existentes
-            <input
-              type="number"
-              min="1"
-              max={maximum}
-              value={drops}
-              onChange={(event) => {
-                setDrops(event.target.value);
-                setCalculation(null);
+          <div className="correction-actions">
+            <label className="correction-drops">
+              Gotas de tinta existentes
+              <input
+                type="number"
+                min="1"
+                max={maximum}
+                value={drops}
+                onChange={(event) => {
+                  setDrops(event.target.value);
+                  setCalculation(null);
+                }}
+              />
+            </label>
+            <button
+              className="tool-primary"
+              disabled={!paints.length || !validAmount || calculating}
+              onClick={() => {
+                setCalculation({
+                  type: 'correction',
+                  current,
+                  target,
+                  drops: amount,
+                  paints: paints.filter(
+                    (paint) => !brand || paint.brand === brand,
+                  ),
+                });
               }}
-            />
-          </label>
-          <button
-            className="tool-primary"
-            disabled={!paints.length || !validAmount || calculating}
-            onClick={() => {
-              setCalculation({
-                type: 'correction',
-                current,
-                target,
-                drops: amount,
-                paints: paints.filter(
-                  (paint) => !brand || paint.brand === brand,
-                ),
-              });
-            }}
-          >
-            <Pipette size={18} aria-hidden="true" /> Calcular correção
-          </button>
+            >
+              <Pipette size={18} aria-hidden="true" /> Calcular correção
+            </button>
+          </div>
           {status && <p role="status">{status}</p>}
           {calculating && <p role="status">Calculando correção…</p>}
           {calculationFailed && (

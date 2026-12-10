@@ -1,7 +1,6 @@
 import { studioHeroMedia } from './studio-hero-media';
 import { useRef, useState } from 'react';
 import { ColorField } from '../ui/color-field';
-import { CoverImage } from '../ui/media-card';
 import {
   motion,
   useReducedMotion,
@@ -11,83 +10,6 @@ import {
 import { ArrowUpRight } from 'lucide-react';
 import { StudioGallery } from './studio-gallery';
 import type { LabTool } from './studio-shortcuts';
-
-const presets = [
-  {
-    name: 'Carmim Profundo',
-    ratio: '2 : 5 gotas',
-    hex: '#953033',
-    match: 'Army Painter · Resplendent Red',
-    steps: [
-      '#202020',
-      '#352223',
-      '#4f2627',
-      '#672a2c',
-      '#7f2d30',
-      '#953033',
-      '#a42f33',
-      '#b12e32',
-      '#b82d32',
-    ],
-  },
-  {
-    name: 'Aço Frio NMM',
-    ratio: '3 : 4 gotas',
-    hex: '#64748b',
-    match: 'Vallejo · Dark Sea Blue',
-    steps: [
-      '#181c24',
-      '#252c38',
-      '#354050',
-      '#48566a',
-      '#58687e',
-      '#64748b',
-      '#8494aa',
-      '#b2bfd0',
-      '#e2e8f0',
-    ],
-  },
-  {
-    name: 'Capa Esmeralda',
-    ratio: '1 : 3 gotas',
-    hex: '#1f6f58',
-    match: 'Citadel · Kabalite Green',
-    steps: [
-      '#0e241f',
-      '#11342c',
-      '#15463a',
-      '#195a49',
-      '#1f6f58',
-      '#2c8468',
-      '#429c7d',
-      '#6ab89b',
-      '#a8dcc6',
-    ],
-  },
-  {
-    name: 'Laranja Anime',
-    ratio: '4 : 1 gotas',
-    hex: '#d46b26',
-    match: 'Acrilex · Laranja 517',
-    steps: [
-      '#3d1d22',
-      '#5b2824',
-      '#7a3525',
-      '#994525',
-      '#b65726',
-      '#d46b26',
-      '#e6893c',
-      '#f2ad5f',
-      '#f9d799',
-    ],
-  },
-] as const;
-
-const celTemperatures = {
-  Quente: ['#3c1d2c', '#7f3534', '#d46b26', '#f2a950', '#fde6aa'],
-  Neutra: ['#261e30', '#633741', '#d46b26', '#eb9c52', '#fae3b4'],
-  Fria: ['#181c36', '#39466a', '#d46b26', '#9cc2d6', '#e3f4fc'],
-} as const;
 
 const quickPigments = [
   { name: 'Vermelhão', hex: '#ff6b4a' },
@@ -101,18 +23,14 @@ export function StudioHome({
   hasDraft,
   onAcademy,
   onFind,
-  onMixColor,
   onOpen,
 }: {
   hasDraft: boolean;
   onAcademy: () => void;
   onFind: (hex: string) => void;
-  onMixColor: (hex: string) => void;
   onOpen: (tool: LabTool) => void;
 }) {
   const [color, setColor] = useState('#7295da');
-  const [presetIndex, setPresetIndex] = useState(0);
-  const [temp, setTemp] = useState<keyof typeof celTemperatures>('Neutra');
   const hero = useRef<HTMLElement>(null);
   const reduceMotion = useReducedMotion();
   const { scrollYProgress } = useScroll({
@@ -120,7 +38,6 @@ export function StudioHome({
     offset: ['start start', 'end start'],
   });
   const photoOffset = useTransform(scrollYProgress, [0, 1], [0, 24]);
-  const activePreset = presets[presetIndex]!;
 
   return (
     <div className="studio-home">
@@ -178,7 +95,7 @@ export function StudioHome({
                 whileTap={reduceMotion ? undefined : { scale: 0.98 }}
               >
                 Pintar minha primeira miniatura{' '}
-                <ArrowUpRight size={17} aria-hidden="true" />
+                <ArrowUpRight size={16} aria-hidden="true" />
               </motion.button>
             </motion.div>
           </div>
@@ -190,21 +107,11 @@ export function StudioHome({
                 decoding="async"
                 width={1600}
                 height={900}
-                alt="Mãos pintando uma miniatura entre frascos de tinta e pincéis de precisão"
+                alt="Busto de orc pintado à mão sobre base escura ao lado de paleta úmida, pincéis finos e frascos de tinta"
                 loading="lazy"
                 style={{ y: reduceMotion ? 0 : photoOffset }}
               />
             </div>
-            <figcaption>
-              <a href="https://commons.wikimedia.org/wiki/File:Painting_Miniatures.jpg">
-                Plexi83
-              </a>
-              {' · '}
-              <a href="https://creativecommons.org/licenses/by-sa/4.0/">
-                CC BY-SA 4.0
-              </a>
-              {' · Recorte e redimensionamento'}
-            </figcaption>
           </figure>
         </div>
 
@@ -216,18 +123,10 @@ export function StudioHome({
             onFind(color);
           }}
         >
-          <div
-            className="home-palette-preview"
-            style={{ background: color }}
-            data-cursor-color={color}
-            aria-hidden="true"
-          >
-            <span className="home-palette-hex">{color.toUpperCase()}</span>
-          </div>
           <div className="home-palette-main">
             <div className="home-palette-copy">
               <strong>Escolha uma cor</strong>
-              <p>Compare tintas próximas ou abra a amostra no misturador.</p>
+              <p>Compare tintas próximas em dez catálogos.</p>
             </div>
             <div
               className="home-palette-swatches"
@@ -249,7 +148,8 @@ export function StudioHome({
               ))}
             </div>
           </div>
-          <div className="home-palette-controls">
+
+          <div className="home-palette-dock">
             <ColorField label="Escolher cor" hex={color} onChange={setColor} />
             <motion.button
               type="submit"
@@ -259,135 +159,8 @@ export function StudioHome({
             >
               Buscar tintas
             </motion.button>
-            <button
-              type="button"
-              className="tool-secondary"
-              onClick={() => onMixColor(color)}
-            >
-              Usar no misturador
-            </button>
           </div>
         </form>
-      </section>
-
-      <section
-        className="studio-showcase-window"
-        aria-labelledby="home-spectral-heading"
-      >
-        <div className="studio-window-header">
-          <div>
-            <h2 id="home-spectral-heading">
-              Misturas espectrais
-              <br />
-              <em>na bancada.</em>
-            </h2>
-            <p>
-              Experimente combinações clássicas de pintura e veja a transição de
-              pigmentos com a tinta comercial mais próxima.
-            </p>
-          </div>
-          <div
-            className="studio-preset-tabs"
-            role="group"
-            aria-label="Fórmulas de exemplo"
-          >
-            {presets.map((preset, index) => (
-              <button
-                key={preset.name}
-                type="button"
-                aria-pressed={presetIndex === index}
-                onClick={() => {
-                  setPresetIndex(index);
-                  setColor(preset.hex);
-                }}
-              >
-                {preset.name}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="studio-window-stage">
-          <div className="studio-live-card">
-            <span
-              className="studio-live-swatch"
-              style={{ background: activePreset.hex }}
-              aria-hidden="true"
-            />
-            <div className="studio-live-meta">
-              <strong>{activePreset.hex}</strong>
-              <span>{activePreset.ratio}</span>
-              <small>{activePreset.match}</small>
-            </div>
-            <button
-              type="button"
-              className="tool-secondary"
-              onClick={() => onOpen('lab')}
-            >
-              Abrir misturador <ArrowUpRight size={16} aria-hidden="true" />
-            </button>
-          </div>
-          <div className="studio-scale-strip" aria-hidden="true">
-            {activePreset.steps.map((hex) => (
-              <span
-                key={hex}
-                data-cursor-color={hex}
-                style={{ background: hex }}
-              />
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section
-        className="home-editorial-split"
-        aria-labelledby="home-cel-heading"
-      >
-        <div className="home-split-copy">
-          <h2 id="home-cel-heading">
-            Luz, sombra e temperatura
-            <br />
-            <em>em tempo real.</em>
-          </h2>
-          <p>
-            Defina uma tinta-base para cabelo, pele ou armadura, controle o
-            contraste e compare cinco tons do sombreado ao brilho.
-          </p>
-          <div
-            className="home-temp-switch"
-            role="group"
-            aria-label="Temperatura de exemplo"
-          >
-            {(['Quente', 'Neutra', 'Fria'] as const).map((item) => (
-              <button
-                key={item}
-                type="button"
-                aria-pressed={temp === item}
-                onClick={() => setTemp(item)}
-              >
-                Luz {item.toLowerCase()}
-              </button>
-            ))}
-          </div>
-          <div className="bento-cel-strip" aria-hidden="true">
-            {celTemperatures[temp].map((hex) => (
-              <span key={hex} style={{ background: hex }} />
-            ))}
-          </div>
-          <button
-            type="button"
-            className="tool-primary"
-            onClick={() => onOpen('cel')}
-          >
-            Abrir Cel shading <ArrowUpRight size={17} aria-hidden="true" />
-          </button>
-        </div>
-        <div className="home-split-media" data-temperature={temp}>
-          <CoverImage
-            src="/artwork/laboratorio/cel-shading.webp"
-            loading="lazy"
-          />
-        </div>
       </section>
 
       <StudioGallery />

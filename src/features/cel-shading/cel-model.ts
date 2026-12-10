@@ -2,8 +2,27 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
-import type { CelModelEntry } from './model-catalog';
-import type { Region, RegionPalettes } from './artwork-colors';
+import {
+  type CelModelEntry,
+  type Region,
+  type RegionPalettes,
+} from './model-catalog';
+
+export type CelModelReadState = {
+  palettes: RegionPalettes;
+  activePalette: readonly string[];
+  activeRegion: Region;
+  angle: number;
+  elevation: number;
+  grayscale: boolean;
+  outline: boolean;
+  autoRotate: boolean;
+};
+
+export type CelModelCameraHandle = {
+  setView: (preset: 'front' | 'top' | 'side') => void;
+  zoomBy: (factor: number) => void;
+};
 
 function regionFor(name: string): Region | undefined {
   if (/hair/i.test(name)) return 'hair';
@@ -16,6 +35,7 @@ function toon() {
     uniforms: {
       tones: { value: Array.from({ length: 5 }, () => new THREE.Color()) },
       light: { value: new THREE.Vector3() },
+      grayscale: { value: 0 },
     },
     vertexShader: `
       #include <common>
@@ -36,12 +56,42 @@ function toon() {
       varying vec3 surfaceNormal;
       uniform vec3 light;
       uniform vec3 tones[5];
+      uniform float grayscale;
       void main() {
         float shade = dot(normalize(surfaceNormal), light);
         vec3 color = shade < -0.35 ? tones[0] : shade < 0.05 ? tones[1]
           : shade < 0.48 ? tones[2] : shade < 0.78 ? tones[3] : tones[4];
+        if (grayscale > 0.5) {
+          float luma = dot(color, vec3(0.299, 0.587, 0.114));
+          color = vec3(luma);
+        }
         gl_FragColor = vec4(color, 1.0);
         #include <colorspace_fragment>
+      }
+    `,
+  });
+}
+
+function createOutlineMaterial(thickness: number) {
+  return new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    uniforms: {
+      thickness: { value: thickness },
+      outlineColor: { value: new THREE.Color('#09090b') },
+    },
+    vertexShader: `
+      uniform float thickness;
+      void main() {
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        vec3 viewNormal = normalize(normalMatrix * normal);
+        mvPosition.xyz += viewNormal * thickness;
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 outlineColor;
+      void main() {
+        gl_FragColor = vec4(outlineColor, 1.0);
       }
     `,
   });
@@ -50,8 +100,9 @@ function toon() {
 export function mountCelModel(
   host: HTMLElement,
   entry: CelModelEntry,
-  read: () => { palettes: RegionPalettes; angle: number },
+  read: () => CelModelReadState,
   updateStatus: (status: 'loading' | 'ready' | 'error') => void,
+  cameraHandleRef?: { current: CelModelCameraHandle | null },
 ) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
@@ -61,18 +112,25 @@ export function mountCelModel(
   const keyLight = new THREE.DirectionalLight(0xfff2dc, 2.1);
   scene.add(keyLight);
   scene.add(keyLight.target);
-  const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 40);
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 200);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enablePan = false;
-  controls.enableZoom = false;
+  controls.enableZoom = true;
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.autoRotateSpeed = 1.6;
   const viewLight = new THREE.Vector3();
-  const replacements = new Map<Region, THREE.ShaderMaterial>();
+  const replacements = new Map<string, THREE.ShaderMaterial>();
   const painted: Array<{
     mesh: THREE.Mesh;
     original: THREE.Material[];
-    bands: Array<THREE.ShaderMaterial | undefined>;
+    bands: Array<{ regionKey: string; shader: THREE.ShaderMaterial } | undefined>;
     multiple: boolean;
   }> = [];
+  const outlines: THREE.Mesh[] = [];
+  let outlineMaterial: THREE.ShaderMaterial | undefined;
+  let modelCenter = new THREE.Vector3();
+  let modelExtent = 1;
   let stopped = false;
   let needsRender = true;
   let firstFrame = true;
@@ -90,6 +148,49 @@ export function mountCelModel(
   });
   resize.observe(host);
 
+  function positionCamera(preset: 'front' | 'top' | 'side') {
+    controls.target.copy(modelCenter);
+    if (preset === 'top') {
+      camera.position.set(
+        modelCenter.x,
+        modelCenter.y + modelExtent * 2.25,
+        modelCenter.z + modelExtent * 0.28,
+      );
+    } else if (preset === 'side') {
+      camera.position.set(
+        modelCenter.x + modelExtent * 2.1,
+        modelCenter.y + modelExtent * 0.18,
+        modelCenter.z + modelExtent * 0.2,
+      );
+    } else {
+      camera.position.set(
+        modelCenter.x + modelExtent * (entry.id === 'pixiv' ? 0.1 : 0.37),
+        modelCenter.y + modelExtent * (entry.id === 'diorama' ? 0.62 : 0.13),
+        modelCenter.z + modelExtent * 2.1,
+      );
+    }
+    controls.update();
+    needsRender = true;
+  }
+
+  if (cameraHandleRef) {
+    cameraHandleRef.current = {
+      setView: positionCamera,
+      zoomBy: (factor) => {
+        const offset = camera.position.clone().sub(controls.target);
+        const distance = THREE.MathUtils.clamp(
+          offset.length() * factor,
+          controls.minDistance,
+          controls.maxDistance,
+        );
+        offset.setLength(distance);
+        camera.position.copy(controls.target).add(offset);
+        controls.update();
+        needsRender = true;
+      },
+    };
+  }
+
   function attach(next: THREE.Object3D) {
     if (stopped) {
       VRMUtils.deepDispose(next);
@@ -101,36 +202,50 @@ export function mountCelModel(
     const center = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3());
     const extent = Math.max(size.y, size.x, size.z, 0.1);
+    modelCenter = center;
+    modelExtent = extent;
     camera.near = extent * 0.01;
-    camera.far = extent * 12;
+    camera.far = extent * 16;
     camera.updateProjectionMatrix();
-    controls.target.copy(center);
-    camera.position.set(
-      center.x + extent * (entry.id === 'pixiv' ? 0.1 : 0.37),
-      center.y + extent * (entry.id === 'diorama' ? 0.62 : 0.13),
-      center.z + extent * 2.1,
-    );
-    controls.update();
+    controls.minDistance = extent * 0.6;
+    controls.maxDistance = extent * 5.2;
+    positionCamera('front');
+
+    outlineMaterial = createOutlineMaterial(extent * 0.0045);
+
     next.traverse((object) => {
-      if (!(object instanceof THREE.Mesh)) return;
+      if (!(object instanceof THREE.Mesh) || object.userData.isOutline) return;
       const multiple = Array.isArray(object.material);
       const original = multiple
         ? (object.material as THREE.Material[])
         : [object.material as THREE.Material];
       const bands = original.map((material) => {
-        const region =
-          (object.userData.paintRegion as Region | undefined) ??
+        const regionKey =
+          (object.userData.paintRegion as string | undefined) ??
           regionFor(material.name);
-        if (!region) return;
-        let shader = replacements.get(region);
+        if (!regionKey) return;
+        let shader = replacements.get(regionKey);
         if (!shader) {
           shader = toon();
-          replacements.set(region, shader);
+          replacements.set(regionKey, shader);
         }
-        return shader;
+        return { regionKey, shader };
       });
       if (bands.some(Boolean))
         painted.push({ mesh: object, original, bands, multiple });
+
+      if (!object.geometry.attributes.normal) {
+        object.geometry.computeVertexNormals();
+      }
+      const outlineMesh = new THREE.Mesh(object.geometry, outlineMaterial);
+      outlineMesh.userData.isOutline = true;
+      outlineMesh.visible = false;
+      outlineMesh.matrixAutoUpdate = false;
+      outlineMesh.position.set(0, 0, 0);
+      outlineMesh.rotation.set(0, 0, 0);
+      outlineMesh.scale.set(1, 1, 1);
+      object.add(outlineMesh);
+      outlines.push(outlineMesh);
     });
     previousPalettes = undefined;
     needsRender = true;
@@ -138,63 +253,116 @@ export function mountCelModel(
   }
 
   let previousPalettes: RegionPalettes | undefined;
+  let previousActivePalette: readonly string[] | undefined;
+  let previousRegion: Region | undefined;
   let previousAngle: number | undefined;
+  let previousElevation: number | undefined;
+  let previousGrayscale: boolean | undefined;
+  let previousOutline: boolean | undefined;
+
   renderer.setAnimationLoop(() => {
-    const { palettes, angle } = read();
+    const {
+      palettes,
+      activePalette,
+      activeRegion,
+      angle,
+      elevation,
+      grayscale,
+      outline,
+      autoRotate,
+    } = read();
+    controls.autoRotate = autoRotate;
+    if (autoRotate) {
+      controls.update();
+      needsRender = true;
+    } else if (controls.enableDamping) {
+      controls.update();
+    }
+
     if (
       !needsRender &&
       angle === previousAngle &&
+      elevation === previousElevation &&
+      grayscale === previousGrayscale &&
+      outline === previousOutline &&
+      activeRegion === previousRegion &&
+      activePalette === previousActivePalette &&
       palettes === previousPalettes
     )
       return;
     needsRender = false;
     previousAngle = angle;
+    previousElevation = elevation;
+    previousGrayscale = grayscale;
+    previousOutline = outline;
     camera.updateMatrixWorld();
-    const radians = THREE.MathUtils.degToRad(angle);
+
+    const az = THREE.MathUtils.degToRad(angle);
+    const el = THREE.MathUtils.degToRad(elevation);
+    const dir = new THREE.Vector3(
+      Math.cos(el) * Math.sin(az),
+      Math.sin(el),
+      Math.cos(el) * Math.cos(az),
+    ).normalize();
+
     keyLight.target.position.copy(controls.target);
-    keyLight.position
-      .copy(controls.target)
-      .addScaledVector(
-        new THREE.Vector3(Math.sin(radians), 0.68, Math.cos(radians)),
-        4,
-      );
-    viewLight
-      .set(Math.sin(radians), 0.68, Math.cos(radians))
-      .transformDirection(camera.matrixWorldInverse);
-    for (const [region, material] of replacements) {
-      const colors = palettes[region];
+    keyLight.position.copy(controls.target).addScaledVector(dir, modelExtent * 4);
+    viewLight.copy(dir).transformDirection(camera.matrixWorldInverse);
+
+    for (const [regionKey, material] of replacements) {
+      const colors =
+        regionKey === 'custom'
+          ? (palettes[activeRegion] ?? activePalette)
+          : palettes[regionKey as Region];
       material.uniforms.light!.value.copy(viewLight);
-      if (colors && previousPalettes !== palettes) {
+      material.uniforms.grayscale!.value = grayscale ? 1 : 0;
+      if (
+        colors &&
+        (previousPalettes !== palettes ||
+          previousActivePalette !== activePalette ||
+          previousRegion !== activeRegion)
+      ) {
         const tones = material.uniforms.tones!.value as THREE.Color[];
         tones.forEach((tone, index) => tone.set(colors[index] ?? '#808080'));
       }
     }
-    if (previousPalettes !== palettes) {
+
+    if (
+      previousPalettes !== palettes ||
+      previousActivePalette !== activePalette ||
+      previousRegion !== activeRegion
+    ) {
       for (const { mesh, original, bands, multiple } of painted) {
         const materials = original.map((value, index) => {
           const band = bands[index];
-          return band &&
-            [...replacements].some(
-              ([region, shader]) => shader === band && palettes[region],
-            )
-            ? band
-            : value;
+          if (!band) return value;
+          if (band.regionKey === 'custom') return band.shader;
+          return palettes[band.regionKey as Region] ? band.shader : value;
         });
         mesh.material = multiple ? materials : materials[0]!;
       }
       previousPalettes = palettes;
+      previousActivePalette = activePalette;
+      previousRegion = activeRegion;
     }
+
+    for (const mesh of outlines) {
+      mesh.visible = outline;
+    }
+
     renderer.render(scene, camera);
     if (model && firstFrame) {
       firstFrame = false;
       updateStatus('ready');
     }
   });
-  const loader = new GLTFLoader();
-  loader.register((parser) => new VRMLoaderPlugin(parser));
+
+  const gltfLoader = new GLTFLoader();
+  gltfLoader.register((parser) => new VRMLoaderPlugin(parser));
+
   void Promise.allSettled(
     entry.parts.map(async (part) => {
-      const { userData, scene: modelScene } = await loader.loadAsync(
+      const { userData, scene: modelScene } = await gltfLoader.loadAsync(
         '/artwork/cel-3d/' + part.file,
       );
       const vrm = userData.vrm;
@@ -249,17 +417,27 @@ export function mountCelModel(
     }
     attach(group);
   });
-  function rotate(event: KeyboardEvent) {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-    event.preventDefault();
-    const offset = camera.position.clone().sub(controls.target);
-    offset.applyAxisAngle(camera.up, event.key === 'ArrowLeft' ? -0.24 : 0.24);
-    camera.position.copy(controls.target).add(offset);
-    controls.update();
+
+  function onKey(event: KeyboardEvent) {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      const offset = camera.position.clone().sub(controls.target);
+      offset.applyAxisAngle(camera.up, event.key === 'ArrowLeft' ? -0.24 : 0.24);
+      camera.position.copy(controls.target).add(offset);
+      controls.update();
+      needsRender = true;
+    } else if (event.key === '+' || event.key === '=') {
+      event.preventDefault();
+      cameraHandleRef?.current?.zoomBy(0.85);
+    } else if (event.key === '-') {
+      event.preventDefault();
+      cameraHandleRef?.current?.zoomBy(1.18);
+    }
   }
-  host.addEventListener('keydown', rotate);
+  host.addEventListener('keydown', onKey);
   return () => {
-    host.removeEventListener('keydown', rotate);
+    host.removeEventListener('keydown', onKey);
+    if (cameraHandleRef) cameraHandleRef.current = null;
     stopped = true;
     resize.disconnect();
     renderer.setAnimationLoop(null);
@@ -269,6 +447,7 @@ export function mountCelModel(
     }
     if (model) VRMUtils.deepDispose(model);
     replacements.forEach((material) => material.dispose());
+    outlineMaterial?.dispose();
     renderer.dispose();
     renderer.domElement.remove();
   };

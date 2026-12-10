@@ -5,7 +5,6 @@ import { CatalogPicker } from '../../ui/catalog-picker';
 import type { CatalogPaint } from '../../domain/color/catalog';
 import {
   regions,
-  type ArtworkChoice,
   type Region,
   type RegionPalettes,
 } from './artwork-colors';
@@ -30,44 +29,28 @@ export function CelShading({
 }) {
   const [threeDimensional, setThreeDimensional] = useState(false);
   const [modelId, setModelId] = useState(celModels[0]!.id);
-  const [choice, setChoice] = useState<ArtworkChoice>('kid');
-  const [region, setRegion] = useState<Region>('clothes');
+  const [region, setRegion] = useState<Region>('hair');
   const [settings, setSettings] = useState<
     Partial<Record<Region, RegionSettings>>
   >({});
   const model = celModels.find(({ id }) => id === modelId) ?? celModels[0]!;
-  const options = threeDimensional
-    ? model.zones
-    : choice === 'wikipe'
-      ? regions.slice(0, 1)
-      : regions;
+  const options = threeDimensional ? model.zones : regions;
   const active = options.find(({ id }) => id === region) ?? options[0]!;
   const activeLabel = active.label;
   const { paint, contrast, temperature } =
     settings[active.id] ?? defaultSettings;
-  const activeHasPalette =
-    threeDimensional ||
-    !!paint ||
-    active.id === 'clothes' ||
-    (!threeDimensional && choice === 'wikipe');
+  const activeHasPalette = threeDimensional || !!paint || !threeDimensional;
   const displayBase =
-    paint?.hex ??
-    (threeDimensional
-      ? active.original
-      : activeHasPalette
-        ? '#d46b26'
-        : active.original);
+    paint?.hex ?? (threeDimensional ? active.original : '#d46b26');
   const palette = celPalette(displayBase, contrast, temperature);
+
   const palettes = useMemo(() => {
     const result: RegionPalettes = {};
     for (const { id, original } of threeDimensional ? model.zones : regions) {
       const entry = settings[id] ?? defaultSettings;
       if (
         (threeDimensional && settings[id]) ||
-        (!threeDimensional &&
-          (entry.paint ||
-            id === 'clothes' ||
-            (choice === 'wikipe' && id === 'hair')))
+        (!threeDimensional && (entry.paint || id === 'hair'))
       ) {
         result[id] = celPalette(
           entry.paint?.hex ?? (threeDimensional ? original : '#d46b26'),
@@ -76,9 +59,8 @@ export function CelShading({
         ).map(({ hex }) => hex);
       }
     }
-
     return result;
-  }, [choice, model, settings, threeDimensional]);
+  }, [model, settings, threeDimensional]);
 
   function updateRegion(patch: Partial<RegionSettings>) {
     setSettings((current) => ({
@@ -86,16 +68,20 @@ export function CelShading({
       [active.id]: { ...(current[active.id] ?? defaultSettings), ...patch },
     }));
   }
+
   return (
     <div className="tool-page">
       <StudioHeading
         title="Paleta cel shading"
-        description="Escolha uma tinta para cada parte da ilustração e veja as cores juntas."
+        description="Escolha uma tinta para gerar 5 tons de luz e sombra e teste o resultado na ilustração 2D ou nos modelos 3D."
       />
       <div className="cel-workbench">
         <section className="tool-surface cel-editor" aria-label="Editar paleta">
           <div className="cel-zone-picker">
-            <h2>Escolha a região</h2>
+            <div className="studio-card-head">
+              <h2>1 · Região e tinta-base</h2>
+              <span className="studio-tag-pill">{activeLabel}</span>
+            </div>
             <div
               className="tool-modes cel-regions"
               role="group"
@@ -120,31 +106,30 @@ export function CelShading({
                     <strong>{item.label}</strong>
                     <small>
                       {settings[item.id]?.paint?.name ??
-                        (item.id === 'clothes' ||
-                        (!threeDimensional && choice === 'wikipe')
-                          ? 'Cor de exemplo'
-                          : 'Cor original')}
+                        (!threeDimensional ? 'Cor de exemplo' : 'Cor original')}
                     </small>
                   </span>
                 </button>
               ))}
             </div>
           </div>
+
           <div className="tool-settings cel-settings">
-            <h2>Tinta-base · {activeLabel}</h2>
+            <h3>Tinta-base · {activeLabel}</h3>
             <CatalogPicker
               key={active.id}
               selected={
                 paint ?? {
-                  name: activeHasPalette ? 'Laranja' : 'Cor original',
-                  brand: activeHasPalette ? 'Cor de exemplo' : '',
+                  name: !threeDimensional ? 'Laranja' : 'Cor original',
+                  brand: !threeDimensional ? 'Cor de exemplo' : '',
                   hex: displayBase,
                 }
               }
               action={paint ? 'Trocar tinta' : 'Escolher tinta'}
-              onSelect={(paint) => updateRegion({ paint })}
+              onSelect={(nextPaint) => updateRegion({ paint: nextPaint })}
             />
           </div>
+
           {activeHasPalette && (
             <details className="studio-disclosure cel-light-settings">
               <summary>Luz e sombra</summary>
@@ -190,50 +175,61 @@ export function CelShading({
             </details>
           )}
         </section>
+
         <section
           className="tool-surface cel-preview"
           aria-label="Prévia da pintura"
         >
-          <h2>Prévia da pintura</h2>
-          <div
-            className="tool-modes"
-            role="group"
-            aria-label="Formato da prévia"
-          >
-            <button
-              type="button"
-              aria-pressed={!threeDimensional}
-              onClick={() => setThreeDimensional(false)}
+          <div className="studio-card-head">
+            <div className="cel-preview-title">
+              <h2>Prévia da pintura</h2>
+              <span className="studio-tag-pill">
+                {threeDimensional ? '3D interativo' : 'Ilustração 2D'}
+              </span>
+            </div>
+            <div
+              className="tool-modes"
+              role="group"
+              aria-label="Formato da prévia"
             >
-              Ilustração
-            </button>
-            <button
-              type="button"
-              aria-pressed={threeDimensional}
-              onClick={() => setThreeDimensional(true)}
-            >
-              Modelo 3D
-            </button>
+              <button
+                type="button"
+                aria-pressed={!threeDimensional}
+                onClick={() => setThreeDimensional(false)}
+              >
+                Ilustração
+              </button>
+              <button
+                type="button"
+                aria-pressed={threeDimensional}
+                onClick={() => setThreeDimensional(true)}
+              >
+                Modelo 3D
+              </button>
+            </div>
           </div>
+
           {threeDimensional ? (
             <Suspense fallback={<p role="status">Abrindo visualizador…</p>}>
               <CelModelViewer
                 palettes={palettes}
+                activePalette={palette.map(({ hex }) => hex)}
+                activeRegion={active.id}
                 modelId={modelId}
                 onModelChange={setModelId}
               />
             </Suspense>
           ) : (
-            <CelArtwork
-              choice={choice}
-              onChoose={setChoice}
-              palettes={palettes}
-            />
+            <CelArtwork palettes={palettes} />
           )}
         </section>
+
         {activeHasPalette && (
           <section className="tool-surface cel-tones">
-            <h2>Da sombra ao brilho · {activeLabel}</h2>
+            <div className="studio-card-head">
+              <h2>2 · Da sombra ao brilho</h2>
+              <span className="studio-tag-pill">{activeLabel}</span>
+            </div>
             <ul className="swatch-grid cel-palette">
               {palette.map(({ role, hex }, index) => (
                 <li key={role}>
@@ -263,9 +259,29 @@ export function CelShading({
               ))}
             </ul>
             <p className="muted">
-              Toque em um tom para buscar tintas próximas. A paleta é um estudo
-              digital de luz.
+              Toque em um tom para buscar tintas próximas no catálogo. A paleta
+              é um estudo digital de luz.
             </p>
+            <ol className="cel-application-guide">
+              <li>
+                <strong>1. Preencha a área com Base</strong>
+                <span>
+                  Aplique a cor principal limpa antes de recortar sombras ou brilhos.
+                </span>
+              </li>
+              <li>
+                <strong>2. Recorte Sombra e Sombra profunda</strong>
+                <span>
+                  Pinte dobras e áreas voltadas para baixo mantendo bordas bem definidas.
+                </span>
+              </li>
+              <li>
+                <strong>3. Finalize com Luz, Brilho e contorno</strong>
+                <span>
+                  Marque os planos voltados à luz e feche os volumes com linhas finas de contorno.
+                </span>
+              </li>
+            </ol>
           </section>
         )}
       </div>

@@ -1,6 +1,4 @@
-import { ArrowUpRight } from 'lucide-react';
 import { MediaCard, MediaGrid } from '../ui/media-card';
-import { SectionCallout } from '../ui/section-callout';
 
 const shortcuts = [
   {
@@ -16,10 +14,11 @@ const shortcuts = [
     image: '/artwork/laboratorio/cores.webp',
   },
   {
-    id: 'cel',
-    title: 'Cel shading',
-    description: 'Monte uma paleta de luz e sombra.',
-    image: '/artwork/laboratorio/cel-shading.webp',
+    id: 'ai',
+    title: 'Estilos com IA',
+    description:
+      'Suba uma foto da miniatura e visualize estilos como cel shading, NMM e grimdark.',
+    image: '/artwork/laboratorio/estilos-ia.webp',
   },
   {
     id: 'atelier',
@@ -27,11 +26,24 @@ const shortcuts = [
     description: 'Abra suas receitas salvas.',
     image: '/artwork/laboratorio/atelie.webp',
   },
+  {
+    id: 'cel',
+    title: 'Cel shading e 3D',
+    description:
+      'Ajuste 5 tons de luz e sombra por região no boneco 2D ou modelo 3D local.',
+    image: '/artwork/laboratorio/cel-shading.webp',
+  },
+  {
+    id: 'costs',
+    title: 'Calcular orçamento',
+    description:
+      'Estime resina, tintas, mão de obra e exporte proposta em PDF ou imagem.',
+    image: '/artwork/laboratorio/orcamento.webp',
+  },
 ] as const;
 
 export type LabTool =
   | (typeof shortcuts)[number]['id']
-  | 'costs'
   | 'laboratory'
   | 'academy';
 
@@ -48,32 +60,22 @@ export function StudioShortcuts({
     <div className="laboratory-hub">
       <MediaGrid data-location={home ? 'home' : 'lab'}>
         {shortcuts
-          .filter(({ id }) => !home || (id !== 'lab' && id !== 'colors'))
+          .filter(
+            ({ id }) =>
+              !home || (id !== 'lab' && id !== 'colors' && id !== 'cel' && id !== 'costs'),
+          )
           .map(({ id, title, description, image }) => (
             <MediaCard
               data-tool={id}
               key={id}
               onClick={() => onOpen(id)}
               image={image}
+              priority
               title={id === 'lab' && hasDraft ? 'Retomar mistura' : title}
               description={description}
             />
           ))}
       </MediaGrid>
-      {!home && (
-        <SectionCallout
-          title="Calcular orçamento e proposta"
-          description="Estime o custo de resina, tintas, mão de obra e exporte uma proposta em PDF."
-        >
-          <button
-            type="button"
-            className="tool-secondary"
-            onClick={() => onOpen('costs')}
-          >
-            Abrir orçamento <ArrowUpRight size={17} aria-hidden="true" />
-          </button>
-        </SectionCallout>
-      )}
     </div>
   );
 }

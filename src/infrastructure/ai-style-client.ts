@@ -1,0 +1,150 @@
+export type AiStyleResponse = {
+  imageDataUrl: string;
+  provider: string;
+};
+
+const workerStorageKey = 'minipaint:ai-worker-url:v1';
+const fallbackWorkerUrl = 'https://pincel-guia-ai-style.resin-cam-worker.workers.dev';
+
+export const defaultAiWorkerUrl =
+  (import.meta.env.VITE_AI_WORKER_URL as string | undefined)?.trim() ||
+  fallbackWorkerUrl;
+
+export function readAiWorkerUrl(): string {
+  try {
+    const saved = localStorage.getItem(workerStorageKey)?.trim() ?? '';
+    return saved || defaultAiWorkerUrl;
+  } catch {
+    return defaultAiWorkerUrl;
+  }
+}
+
+export function saveAiWorkerUrl(url: string) {
+  try {
+    const clean = url.trim();
+    if (clean && clean !== defaultAiWorkerUrl) {
+      localStorage.setItem(workerStorageKey, clean);
+    } else {
+      localStorage.removeItem(workerStorageKey);
+    }
+  } catch {
+    // Storage may be blocked in restricted contexts.
+  }
+}
+
+export async function generateAiStyleImage({
+  workerUrl,
+  imageBase64,
+  styleId,
+  note,
+  width,
+  height,
+  signal,
+}: {
+  workerUrl: string;
+  imageBase64: string;
+  styleId: string;
+  note?: string;
+  width?: number;
+  height?: number;
+  signal?: AbortSignal;
+}): Promise<AiStyleResponse> {
+  let endpoint: URL;
+  try {
+    endpoint = new URL(workerUrl.trim());
+  } catch {
+    throw new RangeError('Informe uma URL válida para o Worker de IA.');
+  }
+  if (!['https:', 'http:'].includes(endpoint.protocol)) {
+    throw new RangeError('A URL do Worker precisa usar HTTPS ou HTTP.');
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(endpoint.toString(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal,
+      body: JSON.stringify({
+        imageBase64,
+        styleId,
+        note: note?.trim() ?? '',
+        width,
+        height,
+      }),
+    });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new Error(
+      'Não foi possível conectar ao Worker de IA (verifique a URL, conexão ou CORS do Worker).',
+    );
+  }
+
+  if (response.status === 429) {
+    let message = '';
+    try {
+      const payload = (await response.json()) as { error?: string };
+      message = payload?.error ?? '';
+    } catch {
+      // Ignore parse failure.
+    }
+    throw new Error(
+      message ||
+        'Limite temporário ou cota diária gratuita da IA atingida. Use a prévia local gratuita ou tente mais tarde.',
+    );
+  }
+  if (!response.ok) {
+    let remoteError = '';
+    try {
+      const payload = (await response.json()) as { error?: string };
+      remoteError = payload?.error ?? '';
+    } catch {
+      // Fall back to HTTP status message.
+    }
+    const lower = remoteError.toLowerCase();
+    if (lower.includes('4006') || lower.includes('allocation') || lower.includes('neurons')) {
+      throw new Error(
+        'A cota diária gratuita da IA na Cloudflare (10.000 Neurons) acabou por hoje — ela renova às 21h (horário de Brasília). Use a prévia local gratuita enquanto isso.',
+      );
+    }
+    if (lower.includes('3030') || lower.includes('flagged')) {
+      throw new Error(
+        'O filtro automático da Cloudflare bloqueou essa foto ou estilo. Tente outro estilo, outro recorte ou use a prévia local gratuita.',
+      );
+    }
+    if (lower.includes('3043') || lower.includes('internal server error') || response.status >= 500) {
+      throw new Error(
+        'O serviço gratuito de IA da Cloudflare está instável no momento. Tente novamente em instantes ou use a prévia local gratuita.',
+      );
+    }
+    throw new Error(
+      remoteError ||
+        `Não foi possível concluir a geração (código ${response.status}). Confira a configuração do Worker ou use a prévia local.`,
+    );
+  }
+
+  const contentType = response.headers.get('content-type') ?? '';
+  if (contentType.startsWith('image/')) {
+    const blob = await response.blob();
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error('Falha ao ler imagem da IA.'));
+      reader.readAsDataURL(blob);
+    });
+    return { imageDataUrl: dataUrl, provider: 'Cloudflare Workers AI' };
+  }
+
+  const payload = (await response.json()) as {
+    image?: string;
+    error?: string;
+  };
+  if (payload.error) throw new Error(payload.error);
+  if (!payload.image) {
+    throw new Error('O Worker não retornou uma imagem gerada.');
+  }
+  const imageDataUrl = payload.image.startsWith('data:')
+    ? payload.image
+    : `${payload.image.startsWith('/9j/') ? 'data:image/jpeg;base64,' : 'data:image/png;base64,'}${payload.image}`;
+  return { imageDataUrl, provider: 'Cloudflare Workers AI' };
+}

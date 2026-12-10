@@ -12,6 +12,7 @@ test('all sections share the workspace gutters without horizontal overflow', asy
     '/orcamento',
     '/buscar',
     '/encontrar-cores',
+    '/estilos-ia',
     '/cel-shading',
     '/#meu-atelie',
     '/academia',
@@ -22,6 +23,7 @@ test('all sections share the workspace gutters without horizontal overflow', asy
     '/academia/projetos',
     '/#academia/treinos',
     '/academia/materiais',
+    '/academia/bancada',
     '/#academia/materiais/preparo?painel=kit',
   ];
   for (const width of [320, 768, 1440]) {
@@ -72,7 +74,7 @@ test('all sections share the workspace gutters without horizontal overflow', asy
             }
             return [...rows.values()];
           });
-        expect(cards).toEqual([2, 2]);
+        expect(cards).toEqual([2, 2, 2]);
       }
       for (const field of await workspace
         .locator('.search-field:visible')
@@ -133,7 +135,6 @@ for (const width of [320, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/');
       await openLabTool(page, 'Cel shading');
-      await page.getByLabel('Ilustração').selectOption('wikipe');
       const portrait = page.locator('.cel-artwork-image');
       const colored = await portrait.getAttribute('src');
       await page.getByRole('button', { name: 'Ver cores originais' }).click();
@@ -249,15 +250,6 @@ test('the editorial gallery supports keyboard navigation with reduced motion', a
   await expect(previous).toBeDisabled();
   const photo = page.locator('.studio-hero-photo img');
   await expect(photo).toHaveCSS('transform', 'none');
-  const celImage = page.locator('.home-split-media img');
-  await page.getByRole('button', { name: 'Luz neutra' }).click();
-  const neutral = await celImage.evaluate((image) => getComputedStyle(image).filter);
-  await page.getByRole('button', { name: 'Luz quente' }).click();
-  const warm = await celImage.evaluate((image) => getComputedStyle(image).filter);
-  expect(warm).not.toBe(neutral);
-  await page.getByRole('button', { name: 'Luz fria' }).click();
-  await expect(celImage).not.toHaveCSS('filter', neutral);
-  await expect(celImage).not.toHaveCSS('filter', warm);
   await page.route('https://www.youtube-nocookie.com/embed/**', (route) =>
     route.fulfill({ body: '<html></html>', contentType: 'text/html' }),
   );

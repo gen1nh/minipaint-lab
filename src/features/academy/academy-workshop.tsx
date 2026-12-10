@@ -22,15 +22,10 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { MaterialRoadmap } from './material-roadmap';
 import { searchTerms, searchText } from '../../domain/search-text';
 import { courses } from '../../domain/academy/courses';
 import { projectGroups } from '../../domain/academy/projects';
-import {
-  benchGuides,
-  kitVideos,
-  practiceVideoIds,
-} from '../../domain/academy/workshop';
+import { benchGuides, practiceVideoIds } from '../../domain/academy/workshop';
 
 const compact = new Intl.NumberFormat('pt-BR', {
   notation: 'compact',
@@ -49,7 +44,7 @@ type MediaVideo = {
   originalUrl?: string;
 };
 
-function VideoLink({ video }: { video: MediaVideo }) {
+function VideoLink({ video, eager = false }: { video: MediaVideo; eager?: boolean }) {
   return (
     <a
       className="academy-workshop-video"
@@ -59,7 +54,7 @@ function VideoLink({ video }: { video: MediaVideo }) {
       title={video.originalTitle}
     >
       <span className="academy-workshop-cover">
-        <VideoCover id={video.id} />
+        <VideoCover id={video.id} loading={eager ? 'eager' : 'lazy'} />
         <Play size={18} aria-hidden="true" />
       </span>
       <span className="academy-workshop-caption">
@@ -85,9 +80,9 @@ function VideoLink({ video }: { video: MediaVideo }) {
 function VideoGrid({ videos }: { videos: MediaVideo[] }) {
   return (
     <ul className="academy-workshop-grid">
-      {videos.map((video) => (
+      {videos.map((video, index) => (
         <li key={video.id}>
-          <VideoLink video={video} />
+          <VideoLink video={video} eager={index < 6} />
         </li>
       ))}
     </ul>
@@ -177,10 +172,6 @@ export const workshopSections = {
   practice: {
     title: 'Treinos de pintura',
     description: 'Demonstrações para praticar.',
-  },
-  kits: {
-    title: 'Materiais e kits',
-    description: 'O que aprender e comprar em cada etapa.',
   },
 } as const;
 
@@ -356,37 +347,28 @@ function Projects() {
   );
 }
 
-export function WorkshopContent({
-  section,
-  onRoadmapLesson,
-}: {
-  section: WorkshopSection;
-  onRoadmapLesson: (path: string) => void;
-}) {
+export function WorkshopContent({ section }: { section: WorkshopSection }) {
   if (section === 'projects') return <Projects />;
-  if (section === 'kits')
-    return (
-      <>
-        <MaterialRoadmap onLesson={onRoadmapLesson}>
-          <h4>Vídeos sobre materiais</h4>
-          <VideoGrid videos={kitVideos} />
-        </MaterialRoadmap>
-      </>
-    );
-  const videos = courses.flatMap((course) =>
-    course.lessons.flatMap((lesson) =>
-      lesson.video && practiceVideoIds.includes(lesson.video.id)
-        ? [
-            {
-              id: lesson.video.id,
-              title: lesson.title,
-              creator: lesson.video.creator,
-              language:
-                lesson.video.language === 'pt-BR' ? 'Português' : 'Inglês',
-            },
-          ]
-        : [],
-    ),
-  );
+  const videos = [
+    ...new Map(
+      courses
+        .flatMap((course) =>
+          course.lessons.flatMap((lesson) =>
+            lesson.video && practiceVideoIds.includes(lesson.video.id)
+              ? [
+                  {
+                    id: lesson.video.id,
+                    title: lesson.title,
+                    creator: lesson.video.creator,
+                    language:
+                      lesson.video.language === 'pt-BR' ? 'Português' : 'Inglês',
+                  },
+                ]
+              : [],
+          ),
+        )
+        .map((video) => [video.id, video]),
+    ).values(),
+  ];
   return <VideoGrid videos={videos} />;
 }

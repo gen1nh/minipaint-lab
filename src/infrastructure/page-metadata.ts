@@ -1,16 +1,25 @@
 const defaultDescription =
   'Cursos de pintura de miniaturas, guia de materiais e laboratório de cores.';
 
+function upsertMeta(selector: string, attr: 'name' | 'property', key: string, content: string) {
+  let node = document.querySelector<HTMLMetaElement>(selector);
+  if (!node) {
+    node = document.createElement('meta');
+    node.setAttribute(attr, key);
+    document.head.appendChild(node);
+  }
+  node.setAttribute('content', content);
+}
+
 export function applyPageMetadata(title: string, description?: string) {
   const nextDescription = description ?? defaultDescription;
   document.title = title;
-  const metaDescription = document.querySelector('meta[name="description"]');
-  if (metaDescription)
-    metaDescription.setAttribute('content', nextDescription);
-  const ogTitle = document.querySelector('meta[property="og:title"]');
-  if (ogTitle) ogTitle.setAttribute('content', title);
-  const ogDescription = document.querySelector(
+  upsertMeta('meta[name="description"]', 'name', 'description', nextDescription);
+  upsertMeta('meta[property="og:title"]', 'property', 'og:title', title);
+  upsertMeta(
     'meta[property="og:description"]',
+    'property',
+    'og:description',
+    nextDescription,
   );
-  if (ogDescription) ogDescription.setAttribute('content', nextDescription);
 }
