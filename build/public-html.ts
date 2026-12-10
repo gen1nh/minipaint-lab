@@ -19,6 +19,7 @@ const routeModules: Record<string, string> = {
   '/misturar-tintas': '/src/features/paint-mixer/mixer.tsx',
   '/meu-atelie': '/src/features/paint-mixer/recipe-library.tsx',
   '/encontrar-cores': '/src/features/color-tools/color-tools.tsx',
+  '/estilos-ia': '/src/features/ai-styles/ai-styles.tsx',
   '/cel-shading': '/src/features/cel-shading/cel-shading.tsx',
   '/orcamento': '/src/features/material-costs/material-costs.tsx',
   '/custos-de-materiais': '/src/features/material-costs/material-costs.tsx',

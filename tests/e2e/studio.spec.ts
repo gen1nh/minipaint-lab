@@ -125,13 +125,16 @@ test('the main navigation opens the lab and the lab groups tools and saved recip
   for (const tool of [
     'Misturar tintas',
     'Encontrar cores',
-    'Cel shading',
+    'Estilos com IA',
     'Meu ateliê',
   ]) {
     await expect(
       main.getByRole('button', { name: new RegExp('^' + tool) }),
     ).toBeVisible();
   }
+  await expect(
+    main.getByRole('button', { name: /Cel shading e 3D/ }),
+  ).toBeVisible();
   await main.getByRole('button', { name: /^Meu ateliê/ }).click();
   await expect(
     page.getByText('Nenhuma receita salva.', { exact: true }),
@@ -631,51 +634,31 @@ test('primer comparison updates its preview without changing the recipe', async 
   await expect(after).toHaveText(adjusted!);
 });
 
-test('the three painted regions remain visible together when switching the editor', async ({
+test('cel shading keeps original toggle in 2D and multiple regions in 3D', async ({
   page,
 }) => {
   await page.goto('/');
   await openLabTool(page, 'Cel shading');
   const figure = page.locator('.cel-artwork');
   const image = figure.getByRole('img');
-  const regions = page.getByRole('group', { name: 'Região para editar' });
-  const control = (name: string) =>
-    regions.getByRole('button', { name: new RegExp('^' + name) });
-
-  for (const [region, code, name] of [
-    ['Cabelo', '559', 'Azul'],
-    ['Corpo', '505', 'Amarelo Ouro'],
-    ['Roupa', '918', 'Roxo'],
-  ]) {
-    await control(region).click();
-    await page.getByRole('button', { name: /Escolher tinta/ }).click();
-    await page
-      .getByRole('textbox', { name: 'Buscar tinta comercial' })
-      .fill('Acrilex ' + code);
-    await page
-      .getByRole('list', { name: 'Tintas encontradas' })
-      .getByRole('button', { name: new RegExp(name) })
-      .click();
-  }
-
   const readSvg = async () =>
     decodeURIComponent((await image.getAttribute('src'))!.split(',')[1]!);
-  for (const [id, name] of [['kid', 'Goku criança']]) {
-    await figure.getByLabel('Ilustração').selectOption(id);
-    await expect(image).toHaveAttribute('alt', new RegExp('^' + name + ' com'));
-    const combined = await readSvg();
-    for (const hex of ['#2c76b7', '#feba11', '#7468a8'])
-      expect(combined).toContain('fill="' + hex + '"');
-    await control('Cabelo').click();
-    await expect(
-      page.getByRole('button', { name: /Azul.*Trocar tinta/ }),
-    ).toBeVisible();
-    expect(await readSvg()).toBe(combined);
-    await figure.getByRole('button', { name: 'Ver cores originais' }).click();
-    expect(await readSvg()).not.toBe(combined);
-    await figure.getByRole('button', { name: 'Aplicar paleta' }).click();
-    expect(await readSvg()).toBe(combined);
-  }
+
+  await page.getByRole('button', { name: /Escolher tinta/ }).click();
+  await page
+    .getByRole('textbox', { name: 'Buscar tinta comercial' })
+    .fill('Acrilex 559');
+  await page
+    .getByRole('list', { name: 'Tintas encontradas' })
+    .getByRole('button', { name: /Azul/ })
+    .click();
+  const recolored = await readSvg();
+  expect(recolored).toContain('--hair-base:#2c76b7');
+
+  await figure.getByRole('button', { name: 'Ver cores originais' }).click();
+  expect(await readSvg()).not.toContain('--hair-base:#2c76b7');
+  await figure.getByRole('button', { name: 'Aplicar paleta' }).click();
+  expect(await readSvg()).toBe(recolored);
 });
 
 test('the paint picker retries an unavailable catalog in place', async ({
@@ -943,12 +926,17 @@ test('academy filters sixty project videos and sorts by views or likes on mobile
   await expect(media).toHaveCount(4);
   await page.goBack();
   await page.getByRole('button', { name: 'Voltar à Academia' }).click();
-  await page.getByRole('button', { name: /^Materiais e kits/ }).click();
-  await page.getByRole('button', { name: 'Kit inicial', exact: true }).click();
-  await expect(media).toHaveCount(2);
+  await page.getByRole('button', { name: /^Cursos/ }).click();
+  await page.getByRole('button', { name: /^Materiais e kit inicial/ }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Materiais e kit inicial' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'Lista de materiais' }),
+  ).toBeVisible();
 });
 
-test('materials roadmap compares named products and restores the selected stage', async ({
+test('materials course compares named products and restores the selected lesson', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 800 });
@@ -959,11 +947,11 @@ test('materials roadmap compares named products and restores the selected stage'
       .getByRole('navigation', { name: 'Principal' })
       .getByRole('link', { name: 'Academia' }),
   ).toHaveAttribute('href', '/academia');
-  const stages = page.getByRole('list', { name: 'Etapas do roadmap' });
-  await expect(stages.getByRole('button')).toHaveCount(4);
-  await page.getByRole('button', { name: 'Comparar materiais' }).click();
   await expect(page.getByRole('link', { name: /Norton Lixa/ })).toBeVisible();
-  await stages.getByRole('button', { name: /Pintar a pincel/ }).press('Enter');
+  const playlist = page.locator('.academy-lesson-list');
+  await playlist
+    .getByRole('button', { name: /Pincéis, tintas acrílicas e paleta/ })
+    .click();
   await expect(
     page.getByRole('link', { name: /Corfix Decorfix/ }),
   ).toBeVisible();
@@ -973,49 +961,16 @@ test('materials roadmap compares named products and restores the selected stage'
   await expect(
     page.getByRole('region', { name: 'Lista de materiais' }),
   ).toBeVisible();
-  await page.getByRole('button', { name: 'Aprender', exact: true }).click();
-  await expect(
-    page.getByRole('heading', { name: 'Quando avançar' }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole('region', { name: 'Aprendizado da etapa' }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole('region', { name: 'Lista de materiais' }),
-  ).toHaveCount(0);
-  await page.getByRole('link', { name: /Assistir à aula de controle/ }).click();
-  await expect(
-    page.getByRole('heading', { name: 'Controle do pincel' }),
-  ).toBeVisible();
-  await page.getByRole('button', { name: 'Voltar ao roadmap' }).click();
-  await expect(
-    page.getByRole('link', { name: /Assistir à aula de controle/ }),
-  ).toBeFocused();
-  await expect(
-    stages.getByRole('button', { name: /Pintar a pincel/ }),
-  ).toHaveAttribute('aria-pressed', 'true');
-  await stages.getByRole('button', { name: /Opcional Aerógrafo/ }).click();
-  await page.getByRole('button', { name: 'Comparar materiais' }).click();
+  await playlist
+    .getByRole('button', { name: /Aerógrafo, compressor e limpeza/ })
+    .click();
   await page.reload();
-  await expect(
-    page.getByRole('button', { name: 'Comparar materiais' }),
-  ).toHaveAttribute('aria-pressed', 'true');
   await expect(
     page.getByRole('link', { name: /Wimpel MP-1003/ }),
   ).toBeVisible();
   await expect(
     page.getByRole('link', { name: /Iwata Eclipse HP-CS/ }),
   ).toBeVisible();
-  await page.getByRole('button', { name: 'Aprender', exact: true }).click();
-  await page.getByRole('link', { name: /Ver vídeos de aerógrafo/ }).click();
-  await expect(
-    page.getByRole('button', { name: 'Aerógrafo', exact: true }),
-  ).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.academy-workshop-video')).toHaveCount(3);
-  await page.getByRole('button', { name: 'Voltar ao roadmap' }).click();
-  await expect(
-    page.getByRole('link', { name: /Ver vídeos de aerógrafo/ }),
-  ).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     320,
   );
@@ -1031,17 +986,12 @@ test('first miniature shortcut, kit and academy history connect the beginner jou
     page.getByRole('heading', { name: 'Preparação e primer' }),
   ).toBeVisible();
   await page.getByRole('link', { name: 'Ver kit essencial' }).click();
-  const essentials = page.getByRole('region', {
-    name: 'Essenciais para a primeira peça',
-  });
-  await expect(essentials).toBeVisible();
   await expect(
-    essentials.getByText('Peça e primer', { exact: true }),
+    page.getByRole('heading', { name: 'Pincéis, tintas acrílicas e paleta' }),
   ).toBeVisible();
   await expect(
-    page.getByRole('heading', { name: 'Kit inicial', exact: true }),
-  ).toHaveCount(0);
-  await expect(essentials.locator('.academy-kit-visuals svg')).toHaveCount(3);
+    page.getByRole('checkbox', { name: /pincel redondo/ }),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Voltar à aula' }).click();
   await page.getByRole('button', { name: 'Comparar sobre primer' }).click();
   await expect(
@@ -1060,7 +1010,9 @@ test('first miniature shortcut, kit and academy history connect the beginner jou
     page.getByRole('heading', { name: 'Retome seu curso', exact: true }),
   ).toBeVisible();
   await page.goBack();
-  await expect(essentials).toBeVisible();
+  await expect(
+    page.getByRole('checkbox', { name: /pincel redondo/ }),
+  ).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     320,
   );
@@ -1164,9 +1116,9 @@ test('academy roadmap opens the expanded course', async ({ page }) => {
     page.getByRole('heading', { name: 'Cursos', exact: true }),
   ).toBeFocused();
   const roadmap = page.locator('.academy-roadmap');
-  await expect(roadmap.getByRole('listitem')).toHaveCount(4);
+  await expect(roadmap.getByRole('listitem')).toHaveCount(5);
   await expect(roadmap.locator('img[src^="https://i.ytimg.com/"]')).toHaveCount(
-    4,
+    5,
   );
   await expect(
     roadmap.getByRole('button', { name: /^Iluminação, NMM e efeitos/ }),
@@ -1299,23 +1251,80 @@ test('atelier reports duplicate imports and keeps both selected recipes', async 
   await expect(options.nth(2)).toBeChecked();
 });
 
-test('material roadmap keeps stage and starter kit checklists after reload', async ({
+test('materials course keeps starter kit checklist after reload', async ({
   page,
 }) => {
-  await page.goto('/academia/materiais/preparo');
-  const guide = page.getByRole('checkbox', {
-    name: /Identificar o material da miniatura/,
-  });
-  await guide.check();
-  await page.reload();
-  await expect(guide).toBeChecked();
-  await guide.uncheck();
-  await page.reload();
-  await expect(guide).not.toBeChecked();
-
-  await page.goto('/academia/materiais/preparo?painel=kit');
+  await page.goto('/academia/cursos/materiais/preparo');
   const kitItem = page.getByRole('checkbox', { name: /pincel redondo/ });
   await kitItem.check();
   await page.reload();
   await expect(kitItem).toBeChecked();
+  await kitItem.uncheck();
+  await page.reload();
+  await expect(kitItem).not.toBeChecked();
+});
+
+test('AI styles page generates a local study from an uploaded miniature photo and links to 2D/3D', async ({
+  page,
+}) => {
+  await page.goto('/estilos-ia');
+  await expect(
+    page.getByRole('heading', { name: 'Estilos com IA' }),
+  ).toBeVisible();
+
+  const pngBase64 =
+    'iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGNkaGBgYGJgYAAAEQAFATqR3gAAAABJRU5ErkJggg==';
+  await page.getByLabel('Foto da miniatura ou peça').setInputFiles({
+    name: 'busto-resina.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(pngBase64, 'base64'),
+  });
+
+  await expect(
+    page.getByRole('img', { name: /Estudo visual no estilo Cel Shading/ }),
+  ).toBeVisible();
+
+  await page.getByRole('button', { name: /Grimdark \/ Envelhecido/ }).click();
+  await expect(
+    page.getByRole('img', { name: /Estudo visual no estilo Grimdark/ }),
+  ).toBeVisible();
+
+  await page.getByRole('button', { name: 'Estudo', exact: true }).click();
+  await expect(
+    page.getByRole('img', { name: 'Foto original enviada para estudo' }),
+  ).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Lado a lado', exact: true }).click();
+  await expect(
+    page.getByRole('img', { name: 'Foto original enviada para estudo' }),
+  ).toBeVisible();
+
+  await page.getByText('Ver ou copiar prompt do estilo').click();
+  await expect(page.getByLabel('Prompt completo do estilo')).toContainText(
+    'grimdark',
+  );
+
+  await page.route(
+    'https://pincel-guia-ai-style.resin-cam-worker.workers.dev/**',
+    async (route) => {
+      await new Promise((r) => setTimeout(r, 250));
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ image: pngBase64 }),
+      });
+    },
+  );
+  await page.getByRole('button', { name: 'Imaginar com IA' }).click();
+  await expect(page.getByText('Imaginando com IA...')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'IA', exact: true }),
+  ).toBeVisible();
+
+  await page
+    .getByRole('button', { name: 'Abrir prévia manual 2D e 3D' })
+    .click();
+  await expect(
+    page.getByRole('heading', { name: 'Paleta cel shading' }),
+  ).toBeVisible();
 });

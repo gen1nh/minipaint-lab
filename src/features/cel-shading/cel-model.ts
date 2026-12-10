@@ -2,8 +2,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
-import type { CelModelEntry } from './model-catalog';
-import type { Region, RegionPalettes } from './artwork-colors';
+import {
+  type CelModelEntry,
+  type Region,
+  type RegionPalettes,
+} from './model-catalog';
 
 export type CelModelReadState = {
   palettes: RegionPalettes;
@@ -22,11 +25,9 @@ export type CelModelCameraHandle = {
 };
 
 function regionFor(name: string): Region | undefined {
-  if (/hair|goku_hair/i.test(name)) return 'hair';
-  if (/skin|goku_body|^body_bake$|^robo_face$/i.test(name)) return 'body';
-  if (/cloth|huku|metal|plastic|goku_clothes/i.test(name)) return 'clothes';
-  if (/goku_belt/i.test(name)) return 'stone';
-  if (/goku_base/i.test(name)) return 'base';
+  if (/hair/i.test(name)) return 'hair';
+  if (/skin|^body_bake$|^robo_face$/i.test(name)) return 'body';
+  if (/cloth|huku|metal|plastic/i.test(name)) return 'clothes';
 }
 
 function toon() {

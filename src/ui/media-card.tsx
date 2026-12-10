@@ -14,11 +14,16 @@ export function youtubeEmbedUrl(id: string) {
 
 export function MediaGrid({
   columns = 2,
+  className,
   children,
   ...props
 }: ComponentProps<'div'> & { columns?: 2 | 4 }) {
   return (
-    <div {...props} className="media-grid" data-columns={columns}>
+    <div
+      {...props}
+      className={className ? `media-grid ${className}` : 'media-grid'}
+      data-columns={columns}
+    >
       {children}
     </div>
   );

@@ -13,8 +13,8 @@ import {
   type CelModelCameraHandle,
   type CelModelReadState,
 } from './cel-model';
-import type { Region, RegionPalettes } from './artwork-colors';
-import { celModels, type CelModelEntry } from './model-catalog';
+import type { Region, RegionPalettes, CelModelEntry } from './model-catalog';
+import { celModels } from './model-catalog';
 
 const stageBackgrounds = [
   { id: 'dark', label: 'Fundo escuro', css: '#131316' },

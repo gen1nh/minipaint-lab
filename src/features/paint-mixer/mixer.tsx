@@ -224,8 +224,13 @@ export function Mixer({
         <div className="mix-workbench">
           <div className="mix-editor">
             <section className="tool-surface">
-              <div className="mix-ingredient-heading">
-                <h2>Escolha as tintas</h2>
+              <div className="studio-card-head">
+                <div className="mix-title-group">
+                  <h2>1 · Escolha as tintas</h2>
+                  <span className="studio-tag-pill is-neutral">
+                    {`${paints.length} ${paints.length === 1 ? 'tinta' : 'tintas'}`}
+                  </span>
+                </div>
                 <button
                   type="button"
                   className="tool-secondary"
@@ -330,7 +335,12 @@ export function Mixer({
             className="tool-surface mix-preview"
             aria-label="Prévia da mistura"
           >
-            <h2>Prévia estimada da mistura</h2>
+            <div className="studio-card-head">
+              <h2>Prévia estimada da mistura</h2>
+              <span className="studio-tag-pill">
+                {`${result.paint} ${result.paint === 1 ? 'gota' : 'gotas'}`}
+              </span>
+            </div>
             <div
               className="mix-preview-tabs"
               role="tablist"

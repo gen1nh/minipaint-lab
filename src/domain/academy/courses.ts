@@ -1,4 +1,26 @@
-import { condorBrushGuide, iwataCleaning, wimpelManual } from './workshop';
+import {
+  condorBrushGuide,
+  iwataCleaning,
+  wimpelManual,
+} from './workshop';
+
+export type MaterialComparison = {
+  name: string;
+  economical: { name: string; source?: string };
+  upgrade: { name: string; source?: string };
+  note?: string;
+};
+
+export type LessonLab = {
+  title: string;
+  subtitle: string;
+  options: {
+    id: string;
+    label: string;
+    summary: string;
+    recommendation: string;
+  }[];
+};
 
 type Lesson = {
   id: string;
@@ -9,6 +31,8 @@ type Lesson = {
   colors?: string[];
   video?: CuratedVideo;
   resources?: Resource[];
+  materials?: MaterialComparison[];
+  lab?: LessonLab;
 };
 type Resource = {
   title: string;
@@ -43,6 +67,14 @@ export type Course = {
   coverLesson: string;
   lessons: Lesson[];
 };
+export const starterKitChecklist = [
+  '1 pincel redondo n° 1 ou n° 2 com boa ponta',
+  'Branco, preto e 2 tintas acrílicas principais',
+  'Primer fosco (spray ou pincel) se a peça estiver crua',
+  'Copo com água, papel absorvente e pires liso (ou paleta úmida)',
+  'Suporte improvisado (tampa de garrafa + fita dupla face ou massa)',
+] as const;
+
 export const courses: Course[] = [
   {
     id: 'fundamentos',
@@ -558,17 +590,352 @@ export const courses: Course[] = [
       },
     ],
   },
+  {
+    id: 'materiais',
+    coverLesson: 'primeira-pintura',
+    title: 'Materiais e kit inicial',
+    description:
+      'Escolha o que realmente precisa comprar em cada etapa e compare opções econômicas e upgrades.',
+    level: 'Guia de bancada',
+    lessons: [
+      {
+        id: 'preparo',
+        title: 'Preparo, lixas e primer',
+        summary:
+          'Identifique o material da miniatura, remova marcas sem apagar detalhes e aplique primer fino para ancorar a pintura.',
+        drill:
+          'Lixe marcas de suporte úmidas (#600–#1000) ou raspe linhas de molde a 90° antes de testar duas passadas leves de primer.',
+        tool: 'primer',
+        lab: {
+          title: 'Guia rápido por material da peça',
+          subtitle:
+            'Escolha do que sua miniatura é feita para saber como preparar:',
+          options: [
+            {
+              id: 'resina',
+              label: 'Resina 3D',
+              summary:
+                'Lave com álcool isopropílico e garanta pós-cura seca antes de lixar.',
+              recommendation:
+                'Lixe marcas de suporte sempre com água (#600–#1000). Use primer acrílico (pincel ou aerógrafo) em 2 passadas leves.',
+            },
+            {
+              id: 'pvc',
+              label: 'PVC / Boardgame',
+              summary:
+                'Material flexível que costuma vir com desmoldante de fábrica.',
+              recommendation:
+                'Lave com detergente neutro e escova macia antes do primer. Prefira primer acrílico à base d’água para evitar reação pegajosa.',
+            },
+            {
+              id: 'ps',
+              label: 'Plástico rígido (Kit)',
+              summary:
+                'Superfície lisa e estável, fácil de raspar e colar.',
+              recommendation:
+                'Raspe linhas de molde com lâmina a 90°, passe esponja abrasiva fina (#1000) nas áreas lisas e aplique qualquer primer para modelismo.',
+            },
+          ],
+        },
+        materials: [
+          {
+            name: 'Peça para praticar',
+            economical: { name: 'Miniatura plástica simples ou peça de teste' },
+            upgrade: { name: 'Miniatura já preparada para pintura' },
+            note: 'Prefira uma peça com áreas grandes. Uma peça já preparada permite seguir direto para o pincel.',
+          },
+          {
+            name: 'Lixa fina, se houver marcas',
+            economical: {
+              name: 'Norton Lixa d’Água T223',
+              source:
+                'https://www.nortonabrasives.com/pt-br/folha-de-lixa-dagua-t223',
+            },
+            upgrade: {
+              name: 'Tamiya Sanding Sponge Sheet 1000',
+              source:
+                'https://www.tamiya.com/english/products/87149/index.html',
+            },
+            note: 'Em resina, siga a pós-cura e o controle de pó indicados pelo fabricante.',
+          },
+          {
+            name: 'Primer, se a peça estiver crua',
+            economical: {
+              name: 'Acrilex Primer para Metais, PET e Vidro',
+              source:
+                'https://acrilex.com.br/produto/primer-para-metais-pet-e-vidro/',
+            },
+            upgrade: {
+              name: 'Vallejo Surface Primer Grey',
+              source:
+                'https://acrylicosvallejo.com/wp-content/uploads/2025/10/Catalogo_2026-R02.pdf',
+            },
+            note: 'Teste sempre num retalho ou tampa antes de aplicar na peça final.',
+          },
+        ],
+        video: {
+          id: 'OvpjKfada40',
+          creator: 'Pintando Miniaturas',
+          title: 'Como preparar suas miniaturas plásticas (+Primer Spray)',
+          language: 'pt-BR',
+          level: 'iniciante',
+          verifiedOn: '2026-11-26',
+        },
+      },
+      {
+        id: 'primeira-pintura',
+        title: 'Pincéis, tintas acrílicas e paleta',
+        summary:
+          'Monte seu kit inicial enxuto: 1 pincel redondo com ponta íntegra, cores-base essenciais e controle de diluição sem desperdiçar dinheiro em kits gigantes.',
+        drill:
+          'Separe branco, preto e duas cores principais no pires ou paleta úmida e pinte duas demãos finas sem empastar o relevo.',
+        tool: 'mixer',
+        lab: {
+          title: 'Qual diluição usar agora?',
+          subtitle:
+            'Selecione o tipo de camada para ver o ponto certo na paleta:',
+          options: [
+            {
+              id: 'base',
+              label: 'Cor-base (1ª camada)',
+              summary: 'Cobertura uniforme mantendo sulcos limpos.',
+              recommendation:
+                'Consistência de leite integral (~3:1 tinta:água). A primeira demão pode ficar levemente translúcida — cubra na 2ª.',
+            },
+            {
+              id: 'layer',
+              label: 'Camadas / Luzes',
+              summary: 'Transições suaves sem degraus visíveis.',
+              recommendation:
+                'Um pouco mais fina (~2:1 ou 1:1). Descarregue bem no papel para não empoçar fora da área iluminada.',
+            },
+            {
+              id: 'glaze',
+              label: 'Glaze (Filtro de cor)',
+              summary: 'Tinge levemente a camada de baixo sem apagá-la.',
+              recommendation:
+                'Bem diluída (~1:3 ou mais), quase translúcida na unha. Retire o excesso no papel antes de encostar na peça.',
+            },
+          ],
+        },
+        materials: [
+          {
+            name: 'Pincel redondo com boa ponta',
+            economical: {
+              name: 'Condor Pincel Artístico Redondo 4415',
+              source:
+                'https://www.condor.ind.br/produto/pintura-artistica/pincel-artistico-redondo-4415',
+            },
+            upgrade: {
+              name: 'The Army Painter Hobby Starter Brush Set',
+              source:
+                'https://thearmypainter.com/products/brushes-hobby-starter-brush-set-tl5067p',
+            },
+            note: 'Um único redondo n° 1 ou n° 2 já resolve 80% da primeira pintura.',
+          },
+          {
+            name: 'Tintas acrílicas',
+            economical: {
+              name: 'Corfix Decorfix Fosca',
+              source:
+                'https://www.corfix.com.br/wp-content/uploads/2016/11/Tintas-Acrilicas-Decorativas-CORFIX.pdf',
+            },
+            upgrade: {
+              name: 'The Army Painter Warpaints Fanatic Starter Set',
+              source:
+                'https://thearmypainter.com/products/warpaints-fanatic-warpaints-fanatic-starter-set-wp8066p',
+            },
+            note: 'Comece com branco, preto, a cor principal da peça e uma de destaque.',
+          },
+          {
+            name: 'Paleta e limpeza',
+            economical: { name: 'Pires branco, copo de água e papel absorvente' },
+            upgrade: {
+              name: 'The Army Painter Wet Palette',
+              source:
+                'https://thearmypainter.com/products/tools-wet-palette-tl5051p',
+            },
+          },
+          {
+            name: 'Iluminação da bancada',
+            economical: { name: 'Luminária comum ou luz de janela' },
+            upgrade: { name: 'Luminária de mesa ajustável com luz neutra' },
+          },
+        ],
+        video: {
+          id: 'lwJtzvME6KA',
+          creator: 'Pintando Miniaturas',
+          title: 'Diluição de Tinta para Pincel: Do Básico ao Avançado',
+          language: 'pt-BR',
+          level: 'iniciante',
+          verifiedOn: '2026-11-26',
+        },
+      },
+      {
+        id: 'acabamento',
+        title: 'Luz, sombra e verniz final',
+        summary:
+          'Escolha ponta para detalhes, paleta úmida e o verniz certo (fosco ou acetinado) conforme o estilo do seu projeto.',
+        drill:
+          'Teste misturar 3 tons de uma mesma cor na paleta e sele metade de uma peça com verniz fosco para comparar reflexo e leitura.',
+        tool: 'shading',
+        lab: {
+          title: 'Escolha de estilo e verniz final',
+          subtitle:
+            'Veja como adaptar contraste e proteção ao estilo do projeto:',
+          options: [
+            {
+              id: 'cel',
+              label: 'Anime / Cel shading',
+              summary:
+                'Planos chapados bem recortados e linhas nítidas de contorno.',
+              recommendation:
+                'Use 3 a 4 valores sem degradê no meio e feche com verniz 100% fosco para eliminar brilhos reais indesejados.',
+            },
+            {
+              id: 'realismo',
+              label: 'Realismo / Exposição',
+              summary:
+                'Degradê controlado com texturas diferenciadas (tecido × metal).',
+              recommendation:
+                'Misture glazes nas transições e use verniz fosco em pele/tecido e acetinado apenas em couro ou metal.',
+            },
+            {
+              id: 'wargame',
+              label: 'Mesa / Boardgame',
+              summary:
+                'Leitura forte em grupos de peças resistentes ao manuseio.',
+              recommendation:
+                'Capriche nas luzes de borda (edge highlight) e aplique 2 demãos finas de verniz fosco acrílico para proteger do toque.',
+            },
+          ],
+        },
+        materials: [
+          {
+            name: 'Ponta fina para detalhes',
+            economical: {
+              name: 'O seu pincel redondo, mantendo a ponta limpa e alinhada',
+            },
+            upgrade: {
+              name: 'Winsor & Newton Series 7 Miniature',
+              source:
+                'https://www.winsornewton.com/products/series-7-kolinsky-sable-brush-series-7-kolinsky-sable-mintature-painting-brush-round',
+            },
+          },
+          {
+            name: 'Paleta para misturar tons',
+            economical: { name: 'Pires branco e as tintas da primeira pintura' },
+            upgrade: {
+              name: 'Redgrass Everlasting Wet Palette',
+              source:
+                'https://www.redgrasscreative.com/category/wet-palette/',
+            },
+          },
+        ],
+        video: {
+          id: 'CgOZihDQZeU',
+          creator: 'Pintando Miniaturas',
+          title:
+            'Guia básico de LUZ e SOMBRA para pintura de miniaturas - Iniciantes e principiantes',
+          language: 'pt-BR',
+          level: 'iniciante',
+          verifiedOn,
+        },
+      },
+      {
+        id: 'aerografo',
+        title: 'Aerógrafo, compressor e limpeza',
+        summary:
+          'Compare equipamentos de entrada e profissionais, entenda pressão (PSI), diluição no copo e higiene segura na bancada.',
+        drill:
+          'Pratique os 4 tempos do gatilho (ar, tinta, solta tinta, solta ar) em papel cartão ajustando diluição antes de apontar para a miniatura.',
+        resources: [wimpelManual, iwataCleaning],
+        lab: {
+          title: 'Diagnóstico rápido de jato',
+          subtitle:
+            'Aconteceu algo estranho no papel de teste? Veja o ajuste imediato:',
+          options: [
+            {
+              id: 'respingo',
+              label: 'Pontos / aspecto áspero',
+              summary: 'A tinta está secando no ar ou grossa demais.',
+              recommendation:
+                'Aproxime um pouco o aerógrafo (~10–12 cm), aumente levemente o diluente ou suba +2 PSI.',
+            },
+            {
+              id: 'aranha',
+              label: 'Escorrendo / "aranha"',
+              summary:
+                'Excesso de ar ou tinta fina demais acumulada num ponto.',
+              recommendation:
+                'Baixe a pressão para 14–18 PSI, afaste a mão ou puxe menos o gatilho mantendo movimento contínuo.',
+            },
+            {
+              id: 'entupido',
+              label: 'Entupindo na ponta (tip dry)',
+              summary: 'Pigmento secando na ponta exposta da agulha.',
+              recommendation:
+                'Limpe a ponta com cotonete úmido de limpador e adicione 1 gota de flow improver na mistura.',
+            },
+          ],
+        },
+        materials: [
+          {
+            name: 'Aerógrafo de dupla ação',
+            economical: {
+              name: 'Wimpel MP-1003',
+              source: wimpelManual.url,
+            },
+            upgrade: {
+              name: 'Iwata Eclipse HP-CS',
+              source: 'https://www.iwata-airbrush.com/airbrushes.html',
+            },
+          },
+          {
+            name: 'Compressor e mangueira',
+            economical: {
+              name: 'Compressor de bancada com regulador e filtro de umidade',
+            },
+            upgrade: {
+              name: 'Iwata Smart Jet Pro',
+              source:
+                'https://www.iwata-airbrush.com/iwata-smart-jet-pro.html',
+            },
+          },
+          {
+            name: 'Tinta, diluente e limpador',
+            economical: {
+              name: 'Tinta própria para aerógrafo com diluente e limpador da mesma marca',
+            },
+            upgrade: {
+              name: 'Vallejo Model Air e Airbrush Thinner 71.161',
+              source:
+                'https://acrylicosvallejo.com/wp-content/uploads/2025/10/Catalogo_2026-R02.pdf',
+            },
+          },
+        ],
+        video: {
+          id: 'JQiF1a0MG4U',
+          creator: 'Pintando Miniaturas',
+          title: 'Primeiros passos com aerógrafo',
+          language: 'pt-BR',
+          level: 'intermediário',
+          verifiedOn,
+        },
+      },
+    ],
+  },
 ];
 
 export const academyLibrary: Resource[] = [
-  condorBrushGuide,
-  wimpelManual,
   ...new Map(
-    courses
-      .flatMap((course) =>
+    [
+      condorBrushGuide,
+      wimpelManual,
+      ...courses.flatMap((course) =>
         course.lessons.flatMap((lesson) => lesson.resources ?? []),
-      )
-      .map((resource) => [resource.url, resource]),
+      ),
+      iwataCleaning,
+    ].map((resource) => [resource.url, resource]),
   ).values(),
-  iwataCleaning,
 ];

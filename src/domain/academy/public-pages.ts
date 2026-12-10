@@ -1,5 +1,4 @@
 import { courses } from './courses';
-import { materialRoadmap } from './material-roadmap';
 import { projectGroups } from './projects';
 import { benchGuides } from './workshop';
 
@@ -66,9 +65,11 @@ export const academyPublicPages: Record<
     'Encontre vídeos de pintura de miniaturas por estilo.',
   ),
   ...Object.fromEntries(
-    materialRoadmap.map((stage) => [
-      '/academia/materiais/' + stage.id,
-      academyPage(stage.title, 'Materiais e objetivos desta etapa da pintura.'),
-    ]),
+    (courses.find((course) => course.id === 'materiais')?.lessons ?? []).map(
+      (lesson) => [
+        '/academia/materiais/' + lesson.id,
+        academyPage(lesson.title, 'Materiais e objetivos desta etapa da pintura.'),
+      ],
+    ),
   ),
 };

@@ -32,6 +32,31 @@
   background: var(--surface);
   box-shadow: inset 0 1px 0 var(--rim);
 }
+.studio-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.studio-card-head h2 {
+  margin: 0;
+  font-size: 1.08rem;
+  letter-spacing: -0.01em;
+}
+.studio-tag-pill {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent-brand) 16%, var(--bg));
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-brand) 40%, transparent);
+  font: 600 0.76rem/1.2 var(--font-code);
+}
+.studio-tag-pill.is-neutral {
+  background: var(--field);
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--rim);
+}
 .tool-modes {
   display: inline-flex;
   flex-wrap: wrap;
@@ -556,9 +581,22 @@
   grid-area: editor;
 }
 .cel-preview {
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-panel);
   grid-area: preview;
+  position: sticky;
+  top: 88px;
   background: var(--surface);
+}
+.cel-preview-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.cel-artwork-label {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--muted);
 }
 
 .cel-tones {
@@ -577,11 +615,39 @@
 .cel-settings {
   gap: 8px;
 }
-.cel-settings h2 {
-  font-size: 1rem;
+.cel-settings h2,
+.cel-settings h3 {
+  margin: 0;
+  font-size: 0.96rem;
+  color: var(--muted);
 }
 .cel-tones p {
   margin: 0;
+}
+.cel-application-guide {
+  display: grid;
+  gap: 8px;
+  margin: 6px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--rim);
+  list-style: none;
+}
+.cel-application-guide li {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--rim);
+  font-size: 0.84rem;
+}
+.cel-application-guide strong {
+  color: var(--text);
+  font-size: 0.84rem;
+}
+.cel-application-guide span {
+  color: var(--muted);
+  line-height: 1.45;
 }
 .cel-stage {
   width: 100%;
@@ -936,11 +1002,14 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-@media (max-width: 1119px) {
+@media (max-width: 900px) {
   .cel-workbench {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'editor' 'preview' 'tones';
     grid-template-rows: auto;
+  }
+  .cel-preview {
+    position: static;
   }
 }
 @media (max-width: 520px) {
@@ -1386,13 +1455,6 @@
   }
   .tool-modes:not(.cel-regions) button {
     flex: 1 1 auto;
-  }
-}
-
-@media (min-width: 1120px) {
-  .cel-artwork {
-    width: min(100%, 420px);
-    margin-inline: auto;
   }
 }
 

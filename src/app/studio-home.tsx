@@ -1,7 +1,6 @@
 import { studioHeroMedia } from './studio-hero-media';
 import { useRef, useState } from 'react';
 import { ColorField } from '../ui/color-field';
-import { CoverImage } from '../ui/media-card';
 import {
   motion,
   useReducedMotion,
@@ -32,7 +31,6 @@ export function StudioHome({
   onOpen: (tool: LabTool) => void;
 }) {
   const [color, setColor] = useState('#7295da');
-  const [temp, setTemp] = useState<'Quente' | 'Neutra' | 'Fria'>('Neutra');
   const hero = useRef<HTMLElement>(null);
   const reduceMotion = useReducedMotion();
   const { scrollYProgress } = useScroll({
@@ -109,20 +107,11 @@ export function StudioHome({
                 decoding="async"
                 width={1600}
                 height={900}
-                alt="Mãos pintando uma miniatura entre frascos de tinta e pincéis de precisão"
+                alt="Busto de orc pintado à mão sobre base escura ao lado de paleta úmida, pincéis finos e frascos de tinta"
                 loading="lazy"
                 style={{ y: reduceMotion ? 0 : photoOffset }}
               />
             </div>
-            <figcaption>
-              <a href="https://commons.wikimedia.org/wiki/File:Painting_Miniatures.jpg">
-                Plexi83
-              </a>
-              {' · '}
-              <a href="https://creativecommons.org/licenses/by-sa/4.0/">
-                CC BY-SA 4.0
-              </a>
-            </figcaption>
           </figure>
         </div>
 
@@ -172,54 +161,6 @@ export function StudioHome({
             </motion.button>
           </div>
         </form>
-      </section>
-
-      <section
-        className="home-editorial-split"
-        aria-labelledby="home-cel-heading"
-      >
-        <div className="home-split-copy">
-          <h2 id="home-cel-heading">
-            Luz, sombra e 3D
-            <br />
-            <em>antes do pincel.</em>
-          </h2>
-          <p>
-            Teste paletas de cel shading em ilustrações ou modelos 3D e compare
-            tons quentes e frios sob luz zenital.
-          </p>
-          <div className="home-split-actions">
-            <div
-              className="home-temp-switch"
-              role="group"
-              aria-label="Temperatura de exemplo"
-            >
-              {(['Quente', 'Neutra', 'Fria'] as const).map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  aria-pressed={temp === item}
-                  onClick={() => setTemp(item)}
-                >
-                  Luz {item.toLowerCase()}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              className="tool-primary home-split-cta"
-              onClick={() => onOpen('cel')}
-            >
-              Abrir Cel shading e 3D <ArrowUpRight size={16} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-        <div className="home-split-media" data-temperature={temp}>
-          <CoverImage
-            src="/artwork/laboratorio/cel-shading.webp"
-            loading="lazy"
-          />
-        </div>
       </section>
 
       <StudioGallery />

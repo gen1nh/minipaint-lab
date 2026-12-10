@@ -41,6 +41,7 @@ const loaders: Partial<Record<Page, () => Promise<unknown>>> = {
   atelier: () => import('../features/paint-mixer/recipe-library'),
   lab: () => import('../features/paint-mixer/mixer'),
   colors: () => import('../features/color-tools/color-tools'),
+  ai: () => import('../features/ai-styles/ai-styles'),
   cel: () => import('../features/cel-shading/cel-shading'),
   search: () => import('../features/academy/academy-search'),
   costs: () => import('../features/material-costs/material-costs'),
@@ -71,6 +72,11 @@ const ColorTools = lazy(() =>
     default: ColorTools,
   })),
 );
+const AiStyles = lazy(() =>
+  import('../features/ai-styles/ai-styles').then(({ AiStyles }) => ({
+    default: AiStyles,
+  })),
+);
 const CelShading = lazy(() =>
   import('../features/cel-shading/cel-shading').then(({ CelShading }) => ({
     default: CelShading,
@@ -92,6 +98,7 @@ const pages = {
   academy: 'academia',
   lab: 'misturar-tintas',
   colors: 'encontrar-cores',
+  ai: 'estilos-ia',
   cel: 'cel-shading',
   atelier: 'meu-atelie',
   costs: 'orcamento',
@@ -167,7 +174,11 @@ export function App() {
     drops?: number;
   }>();
   const inLabTool =
-    page === 'lab' || page === 'colors' || page === 'cel' || page === 'atelier';
+    page === 'lab' ||
+    page === 'colors' ||
+    page === 'ai' ||
+    page === 'cel' ||
+    page === 'atelier';
   const mixDirty = useRef(Boolean(draft));
   const onMixDirty = useCallback((dirty: boolean) => { mixDirty.current = dirty; }, []);
   const [pendingMix, setPendingMix] = useState<(() => void) | null>(null);
@@ -239,6 +250,7 @@ export function App() {
       costs: 'Voltar ao orçamento',
       academy: 'Voltar à aula',
       lab: 'Voltar à mistura',
+      ai: 'Voltar aos estilos',
       cel: 'Voltar ao cel shading',
       colors: 'Voltar à busca de cores',
       atelier: 'Voltar ao ateliê',
@@ -248,7 +260,7 @@ export function App() {
       originLabel && next === 'academy' && destination
         ? { academyReturn: { label: originLabel } }
         : originLabel &&
-            ['lab', 'colors', 'cel', 'atelier', 'costs'].includes(next)
+            ['lab', 'colors', 'ai', 'cel', 'atelier', 'costs'].includes(next)
           ? { toolReturn: originLabel }
           : null;
     if (returnFocus) updateStudioHistory({ returnFocus });
@@ -491,6 +503,11 @@ export function App() {
                 <ColorTools request={colorRequest} onMix={openMix} />
               </div>
             )}
+            {visited.has('ai') && (
+              <div className="page-panel" hidden={page !== 'ai'}>
+                <AiStyles onCel={() => go('cel')} />
+              </div>
+            )}
             {visited.has('cel') && (
               <div className="page-panel" hidden={page !== 'cel'}>
                 <CelShading
@@ -582,7 +599,7 @@ export function App() {
                 />
                 <StudioShortcuts onOpen={go} />
               </motion.div>
-            ) : ['lab', 'colors', 'cel', 'costs'].includes(
+            ) : ['lab', 'colors', 'ai', 'cel', 'costs'].includes(
                 page,
               ) ? null : page === 'atelier' ? (
               <motion.div
