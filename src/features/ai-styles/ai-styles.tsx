@@ -20,7 +20,10 @@ import {
   saveAiWorkerUrl,
 } from '../../infrastructure/ai-style-client';
 import { StudioHeading } from '../../ui/studio-heading';
-import { preparePhotoForStylize, renderLocalStyleStudy } from './local-stylizer';
+import {
+  preparePhotoForStylize,
+  renderLocalStyleStudy,
+} from './local-stylizer';
 import './ai-styles.css';
 
 type ViewMode = 'compare' | 'result' | 'original';
@@ -48,12 +51,15 @@ export function AiStyles({ onCel }: { onCel: () => void }) {
   const [disclosureOpen, setDisclosureOpen] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [busyLocal, setBusyLocal] = useState(false);
+  const [busyPhoto, setBusyPhoto] = useState(false);
   const [busyAi, setBusyAi] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [copiedPrompt, setCopiedPrompt] = useState(false);
 
   const localRunId = useRef(0);
+  const photoRunId = useRef(0);
+  const selectedPresetId = useRef(presetId);
   const aiAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -96,11 +102,20 @@ export function AiStyles({ onCel }: { onCel: () => void }) {
   }
 
   async function handleFileSelect(file: File) {
+    const id = ++photoRunId.current;
+    localRunId.current++;
+    setBusyLocal(false);
+    aiAbortRef.current?.abort();
+    setBusyAi(false);
+    setAiResult(null);
+    setActiveSource('local');
     setErrorMessage('');
     setStatusMessage(`Carregando "${file.name}"...`);
-    setBusyLocal(true);
+    setBusyPhoto(true);
     try {
       const prepared = await preparePhotoForStylize(file);
+      if (photoRunId.current !== id) return;
+      setLocalUrl('');
       setSource({
         previewUrl: prepared.previewUrl,
         aiBase64: prepared.aiBase64,
@@ -108,25 +123,29 @@ export function AiStyles({ onCel }: { onCel: () => void }) {
         width: prepared.width,
         height: prepared.height,
       });
-      setAiResult(null);
-      setActiveSource('local');
       setViewMode('compare');
-      await applyLocalPreview(prepared.previewUrl, presetId);
+      await applyLocalPreview(prepared.previewUrl, selectedPresetId.current);
     } catch (error) {
-      setBusyLocal(false);
+      if (photoRunId.current !== id) return;
       setStatusMessage('');
       setErrorMessage(
         error instanceof Error
           ? error.message
           : 'Não foi possível abrir esta foto. Tente um PNG, JPEG ou WebP.',
       );
+    } finally {
+      if (photoRunId.current === id) setBusyPhoto(false);
     }
   }
 
   function selectPreset(nextId: string) {
+    aiAbortRef.current?.abort();
+    setBusyAi(false);
+    setAiResult(null);
+    setActiveSource('local');
+    selectedPresetId.current = nextId;
     setPresetId(nextId);
-    if (source) {
-      setActiveSource('local');
+    if (source && !busyPhoto) {
       void applyLocalPreview(source.previewUrl, nextId);
     }
   }
@@ -194,7 +213,7 @@ export function AiStyles({ onCel }: { onCel: () => void }) {
     activeSource === 'ai' && aiResult
       ? `IA · ${aiResult.presetLabel}`
       : `Prévia local · ${preset.label}`;
-  const isGenerating = busyAi || (busyLocal && !localUrl);
+  const isGenerating = busyPhoto || busyAi || (busyLocal && !localUrl);
 
   return (
     <div className="tool-page ai-styles-page">
@@ -254,7 +273,7 @@ export function AiStyles({ onCel }: { onCel: () => void }) {
                   <ImagePlus size={22} />
                 </span>
                 <strong>Selecionar foto da miniatura ou impressão 3D</strong>
-                <small>PNG, JPEG ou WebP · processada direto no navegador</small>
+                <small>PNG, JPEG ou WebP · prévia local no navegador</small>
                 <input
                   type="file"
                   aria-label="Foto da miniatura ou peça"
@@ -402,7 +421,7 @@ export function AiStyles({ onCel }: { onCel: () => void }) {
               <button
                 type="button"
                 className="tool-secondary ai-btn-local"
-                disabled={!source || busyLocal || busyAi}
+                disabled={!source || busyPhoto || busyLocal || busyAi}
                 onClick={() =>
                   source && void applyLocalPreview(source.previewUrl, preset.id)
                 }
@@ -414,13 +433,19 @@ export function AiStyles({ onCel }: { onCel: () => void }) {
               <button
                 type="button"
                 className="tool-primary ai-btn-generate"
-                disabled={busyAi}
+                disabled={!source || busyPhoto || busyLocal || busyAi}
+                aria-describedby="ai-upload-destination"
                 onClick={() => void handleGenerateAi()}
               >
                 <Sparkles size={16} aria-hidden="true" />
                 {busyAi ? 'Imaginando...' : 'Imaginar com IA'}
               </button>
             </div>
+            <p className="ai-styles-note" id="ai-upload-destination">
+              A prévia local fica no navegador. Ao imaginar com IA, enviamos a
+              foto redimensionada e a observação para{' '}
+              {isCustomWorker ? workerUrl : 'Cloudflare Workers AI'}.
+            </p>
           </section>
 
           <section

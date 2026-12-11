@@ -19,7 +19,6 @@ O orçamento reutiliza esse catálogo de tintas. Os demais insumos de referênci
 [Wikipe-tan full length.svg](https://commons.wikimedia.org/wiki/File:Wikipe-tan_full_length.svg) by Kasuga, vector redraw by Editor at Large, under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). The [adapted SVG](src/features/cel-shading/wikipe-tan.svg) is shared under the same license. MiniPaint Lab cropped the image and added the hair palette and clipped highlight.
 ## SVGs de Dragon Ball fornecidos via Figma
 
-`Kid Goku.svg` foi vetorizado no Figma pelo responsável pelo Pincel Guia. Goku é um personagem de Dragon Ball. O crédito identifica o autor da vetorização. A autorização para uso do personagem permanece sem documentação neste repositório.
 
 ## Fuse.js
 
@@ -57,7 +56,7 @@ Os três vídeos adicionais foram verificados no YouTube em 28 de novembro de 20
 - [Tutorial Básico: Efeito de Metal Dourado (Metal não metálico ou NMM)](https://www.youtube.com/watch?v=f9InRPE2gFk), Pintando Miniaturas (Português, intermediário).
 - [Como pintar efeitos de luz - OSL](https://www.youtube.com/watch?v=OxVBsBpFOjw), Pintando Miniaturas (Português, avançado).
 
-As oito capas em `public/artwork/academia/` e `public/artwork/laboratorio/` foram criadas para o Pincel Guia mantendo a mesma direção de estúdio fotográfico escuro (`#0b0b0c` fosco, creme `#f3efe6` e vermelhão `#ff6b4a`, luz suave direcional e recorte limpo sem texto). Na Academia, os temas representam fielmente cada módulo: mãos pintando cavaleiro na bancada (`cursos.webp`), busto acabado frente a peças em resina crua (`projetos.webp`), kit mínimo com primer, pincéis, alicate e godê (`materiais.webp`) e pote d'água com diluições em placa de ardósia (`dicas.webp`). No Laboratório, representam mistura com espátula em paleta úmida (`mistura.webp`), leque de amostras com lupa e conta-gotas (`cores.webp`), busto encapuzado em cel shading (`cel-shading.webp`) e trio de bustos concluídos com azulejos de receita (`atelie.webp`). Todas foram exportadas em WebP de 896 × 504. As miniaturas de cada aula continuam ligadas ao vídeo original.
+As capas dos módulos da Academia, das cinco trilhas e das seis ferramentas do Laboratório foram geradas para o Pincel Guia. São imagens WebP de 480 × 270, com fundo de bancada escuro e um tema visual próprio por destino. As miniaturas de vídeos continuam ligadas aos vídeos originais.
 
 O orçamento também usa os tamanhos publicados para [Resina Elegoo ABS-Like V3.0](https://us.elegoo.com/products/elegoo-abs-like-resin-v-3-0) e [Verniz Acrílico Fosco Acrilex](https://acrilex.com.br/produto/verniz-acrilico-fosco/).
 
@@ -68,4 +67,4 @@ O orçamento também usa os tamanhos publicados para [Resina Elegoo ABS-Like V3.
 - Dexie.js (Apache-2.0) armazena fotos no IndexedDB. Tesseract.js (Apache-2.0) processa imagens de rótulos no navegador com dados de reconhecimento carregados sob demanda. pdf-lib (MIT) cria o arquivo de proposta para download local.
 - O arquivo de idioma inglês usa [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0) (Apache-2.0). O reconhecimento usa recursos hospedados no próprio site.
 
-A seleção 3D atual inclui [Marble Bust 01](https://polyhaven.com/a/marble_bust_01), [Gothic Statue](https://polyhaven.com/a/gothic_statue) e [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) do Poly Haven sob [CC0](https://polyhaven.com/license), [Lantern](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Lantern) de Microsoft e Frank Galligan sob CC0 e [Dragon Ball - Goku](https://cults3d.com/es/modelo-3d/arte/goku-bola-de-dragon) (`275728854`, Cults 3D), montado e reduzido para `public/artwork/cel-3d/goku-nube.glb` com regiões separadas de pintura. O diorama combina os ativos CC0 em uma composição própria. As versões glTF do Poly Haven foram empacotadas em GLB com texturas de 1K.
+A seleção 3D atual inclui [Marble Bust 01](https://polyhaven.com/a/marble_bust_01), [Gothic Statue](https://polyhaven.com/a/gothic_statue) e [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) do Poly Haven sob [CC0](https://polyhaven.com/license), [Lantern](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Lantern) de Microsoft e Frank Galligan sob CC0. O diorama combina os ativos CC0 em uma composição própria. As versões glTF do Poly Haven foram empacotadas em GLB, com texturas da estátua e do terreno otimizadas para o diorama.

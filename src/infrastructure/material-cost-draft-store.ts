@@ -156,3 +156,68 @@ export function updateMaterialCostDraft(
     return next;
   });
 }
+
+export function readBudgetHistory() {
+  const draft = readMaterialCostDraft();
+  return { presets: draft?.presets ?? [], archive: draft?.archive ?? [] };
+}
+
+export function parseBudgetHistory(value: unknown) {
+  if (!value || typeof value !== 'object')
+    throw new Error('Backup de orçamento inválido.');
+  const { presets, archive } = value as Partial<MaterialCostDraft>;
+  const clean = cleanArchive(archive);
+  if (
+    !Array.isArray(presets) ||
+    !presets.every(isEntry) ||
+    !Array.isArray(archive) ||
+    clean.length !== archive.length
+  ) {
+    throw new Error('Backup de orçamento inválido.');
+  }
+  return { presets, archive: clean };
+}
+
+export async function mergeBudgetHistory(
+  incoming: ReturnType<typeof parseBudgetHistory>,
+) {
+  await updateMaterialCostDraft((draft) => {
+    const presets = [...(draft.presets ?? [])];
+    const names = new Set(
+      presets.map(({ name, unit }) => JSON.stringify([name, unit])),
+    );
+    const usedIds = new Set(
+      [...draft.materials, ...presets].map(({ id }) => id),
+    );
+    let nextId = 0;
+    for (const preset of incoming.presets) {
+      const key = JSON.stringify([preset.name, preset.unit]);
+      if (names.has(key)) continue;
+      while (usedIds.has(nextId)) nextId++;
+      presets.push({ ...preset, id: nextId });
+      usedIds.add(nextId);
+      names.add(key);
+    }
+    const archive = [...(draft.archive ?? [])];
+    const archiveKey = ({ pieces, total, fields }: ArchivedProposal) =>
+      JSON.stringify([
+        pieces,
+        total,
+        ...proposalTextKeys.map((key) => fields[key]),
+      ]);
+    const entries = new Set(archive.map(archiveKey));
+    for (const entry of incoming.archive) {
+      const key = archiveKey(entry);
+      if (entries.has(key)) continue;
+      archive.push(entry);
+      entries.add(key);
+    }
+    return { ...draft, presets, archive };
+  });
+  window.dispatchEvent(
+    new StorageEvent('storage', {
+      key: materialCostDraftKey,
+      storageArea: localStorage,
+    }),
+  );
+}

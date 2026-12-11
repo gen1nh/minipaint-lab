@@ -117,8 +117,8 @@ export function MediaCard({
         {image && (
           <CoverImage
             src={image}
-            width={896}
-            height={504}
+            width={480}
+            height={270}
             loading={priority ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : undefined}
           />

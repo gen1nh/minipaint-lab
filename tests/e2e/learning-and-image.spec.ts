@@ -3,6 +3,9 @@ import { expect, test } from '@playwright/test';
 test('Academy search finds lessons and PDFs and preserves the term on reload', async ({
   page,
 }) => {
+  await page.route('https://i.ytimg.com/**', (route) =>
+    route.fulfill({ path: 'public/artwork/academia/trilhas/fundamentos.webp' }),
+  );
   await page.goto('/academia');
   await page
     .getByRole('navigation', { name: 'Principal' })

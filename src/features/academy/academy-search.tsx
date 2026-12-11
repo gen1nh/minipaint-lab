@@ -11,11 +11,15 @@ import {
   Lightbulb,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { academyLibrary, courses } from '../../domain/academy/courses';
+import {
+  academyCourseCover,
+  academyLibrary,
+  courses,
+} from '../../domain/academy/courses';
 import { projectGroups } from '../../domain/academy/projects';
 import { benchGuides } from '../../domain/academy/workshop';
 import { searchText } from '../../domain/search-text';
-import { VideoCover } from '../../ui/media-card';
+import { CoverImage, VideoCover } from '../../ui/media-card';
 import { FilterBar } from '../../ui/filter-bar';
 import './academy.css';
 
@@ -55,8 +59,7 @@ const entries = [
     {
       title: course.title,
       kind: 'Curso' as const,
-      videoId: course.lessons.find((lesson) => lesson.id === course.coverLesson)
-        ?.video?.id,
+      cover: academyCourseCover(course.id),
       context: course.description,
       url: '/academia/cursos/' + course.id,
     },
@@ -260,7 +263,14 @@ export function AcademySearch({ onOpen }: { onOpen: (path: string) => void }) {
                       className="academy-search-thumbnail"
                       data-kind={item.kind}
                     >
-                      {item.videoId ? (
+                      {'cover' in item && item.cover ? (
+                        <CoverImage
+                          src={item.cover}
+                          width={480}
+                          height={270}
+                          loading={position < 6 ? 'eager' : 'lazy'}
+                        />
+                      ) : 'videoId' in item && item.videoId ? (
                         <VideoCover
                           id={item.videoId}
                           loading={position < 6 ? 'eager' : 'lazy'}

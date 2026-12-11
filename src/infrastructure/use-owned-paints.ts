@@ -41,6 +41,18 @@ export function useOwnedPaints() {
   return useMemo(() => parse(raw), [raw]);
 }
 
+export function readOwnedPaintIds(): string[] {
+  return [...parse(snapshot())];
+}
+
+export function mergeOwnedPaintIds(incoming: string[]) {
+  localStorage.setItem(
+    key,
+    JSON.stringify([...new Set([...readOwnedPaintIds(), ...incoming])]),
+  );
+  window.dispatchEvent(new Event(eventName));
+}
+
 export function setOwnedPaint(paint: CatalogPaint, owned: boolean) {
   const ids = parse(snapshot());
   if (owned) ids.add(paintKey(paint));

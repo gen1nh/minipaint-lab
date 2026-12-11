@@ -440,7 +440,18 @@
   font-variant-numeric: tabular-nums;
 }
 
+.quote-preview-shortcut {
+  display: none;
+}
+
+#quote-preview-heading {
+  scroll-margin-top: 10rem;
+}
+
 @media (max-width: 960px) {
+  .quote-preview-shortcut {
+    display: inline-flex;
+  }
   .material-cost-workbench {
     grid-template-columns: minmax(0, 1fr);
   }

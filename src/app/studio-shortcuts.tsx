@@ -43,9 +43,7 @@ const shortcuts = [
 ] as const;
 
 export type LabTool =
-  | (typeof shortcuts)[number]['id']
-  | 'laboratory'
-  | 'academy';
+  (typeof shortcuts)[number]['id'] | 'laboratory' | 'academy';
 
 export function StudioShortcuts({
   onOpen,
@@ -62,15 +60,19 @@ export function StudioShortcuts({
         {shortcuts
           .filter(
             ({ id }) =>
-              !home || (id !== 'lab' && id !== 'colors' && id !== 'cel' && id !== 'costs'),
+              !home ||
+              (id !== 'lab' &&
+                id !== 'colors' &&
+                id !== 'cel' &&
+                id !== 'costs'),
           )
-          .map(({ id, title, description, image }) => (
+          .map(({ id, title, description, image }, index) => (
             <MediaCard
               data-tool={id}
               key={id}
               onClick={() => onOpen(id)}
               image={image}
-              priority
+              priority={index === 0}
               title={id === 'lab' && hasDraft ? 'Retomar mistura' : title}
               description={description}
             />
