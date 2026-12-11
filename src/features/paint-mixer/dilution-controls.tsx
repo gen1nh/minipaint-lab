@@ -84,7 +84,10 @@ export function DilutionControls({
             {tip && (
               <div className="mix-dilution-tip">
                 <p>
-                  {tip.label} <a href={tip.source}>Guia da Vallejo</a>
+                  {tip.label}{' '}
+                  <a href={tip.source} target="_blank" rel="noreferrer">
+                    Guia da Vallejo
+                  </a>
                 </p>
                 {totalDrops < tip.parts && (
                   <p className="muted">

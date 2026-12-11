@@ -3,11 +3,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import useEmblaCarousel from 'embla-carousel-react';
 import { useCallback, useEffect, useState } from 'react';
 import { FilterBar } from '../ui/filter-bar';
-import {
-  VideoCover,
-  youtubeEmbedUrl,
-  youtubeWatchUrl,
-} from '../ui/media-card';
+import { VideoCover, youtubeEmbedUrl, youtubeWatchUrl } from '../ui/media-card';
 
 const studies = [
   {
@@ -173,6 +169,8 @@ export function StudioGallery() {
                   <a
                     className="studio-study-link"
                     href={youtubeWatchUrl(study.video)}
+                    target="_blank"
+                    rel="noreferrer"
                     aria-label={'Ver no YouTube: ' + study.title}
                   >
                     <Youtube size={15} aria-hidden="true" /> Ver no YouTube

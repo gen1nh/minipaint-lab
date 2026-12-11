@@ -1,3 +1,12 @@
+import {
+  mergeOwnedPaintIds,
+  readOwnedPaintIds,
+} from '../../infrastructure/use-owned-paints';
+import {
+  mergeBudgetHistory,
+  parseBudgetHistory,
+  readBudgetHistory,
+} from '../../infrastructure/material-cost-draft-store';
 import { primers } from '../../domain/color/primer';
 import { ConfirmDialog, StudioDialog } from '../../ui/studio-dialog';
 import { useStudioNotice } from '../../ui/studio-notice';
@@ -165,7 +174,13 @@ export function RecipeLibrary({
     try {
       const { readBenchBackup } = await import('./bench-photos');
       const bench = await readBenchBackup(saved.map(({ id }) => id));
-      const contents = JSON.stringify({ version: 2, recipes: saved, bench });
+      const contents = JSON.stringify({
+        version: 3,
+        recipes: saved,
+        bench,
+        ownedPaints: readOwnedPaintIds(),
+        budget: readBudgetHistory(),
+      });
       if (new Blob([contents]).size > 128 * 1024 * 1024) {
         notify(
           'O backup completo excede 128 MB. Use o backup só de receitas ou reduza o tamanho das fotos.',
@@ -187,20 +202,29 @@ export function RecipeLibrary({
       if (file.size > 128 * 1024 * 1024) throw new Error();
       const data = JSON.parse(await file.text());
       if (
-        ![1, 2].includes(data.version) ||
+        ![1, 2, 3].includes(data.version) ||
         !Array.isArray(data.recipes) ||
         !data.recipes.every(isSavedRecipe)
       )
         throw new Error();
       const incoming = data.recipes as SavedRecipe[];
       const benchModule =
-        data.version === 2 ? await import('./bench-photos') : undefined;
+        data.version >= 2 ? await import('./bench-photos') : undefined;
       if (
         benchModule &&
         (!Array.isArray(data.bench) ||
           !data.bench.every(benchModule.isBenchBackupEntry))
       ) {
         throw new Error();
+      }
+      const budget =
+        data.version === 3 ? parseBudgetHistory(data.budget) : undefined;
+      if (
+        budget &&
+        (!Array.isArray(data.ownedPaints) ||
+          !data.ownedPaints.every((id: unknown) => typeof id === 'string'))
+      ) {
+        throw new Error('Backup de estoque inválido.');
       }
       let added = 0;
       const ids = new Map<string, string>();
@@ -229,10 +253,14 @@ export function RecipeLibrary({
       if (saved && benchModule) {
         try {
           await benchModule.restoreBenchBackup(data.bench, ids);
+          if (budget) {
+            await mergeBudgetHistory(budget);
+            mergeOwnedPaintIds(data.ownedPaints);
+          }
           notify('Backup do Ateliê restaurado.');
         } catch {
           notify(
-            'As receitas foram importadas. Não foi possível restaurar todas as fotos e anotações.',
+            'As receitas foram importadas. Parte dos dados extras não pôde ser restaurada. Você pode tentar importar o mesmo arquivo novamente.',
             true,
           );
         }
@@ -414,14 +442,11 @@ export function RecipeLibrary({
           <Archive size={18} aria-hidden="true" /> Backup de receitas
         </summary>
         <p>
-          O backup completo inclui receitas, fotos e dados de bancada. O estoque
-          de tintas e os orçamentos ficam neste navegador.
+          O backup completo inclui receitas, fotos, dados de bancada, estoque de
+          tintas, presets de insumos e histórico de propostas. A importação
+          mantém os dados locais e adiciona os registros novos.
         </p>
-        <button
-          className="tool-secondary"
-          disabled={!saved.length}
-          onClick={() => void exportBackup()}
-        >
+        <button className="tool-secondary" onClick={() => void exportBackup()}>
           Exportar backup
         </button>
         <button

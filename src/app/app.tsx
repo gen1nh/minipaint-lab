@@ -139,24 +139,26 @@ function readPage(): Page {
 export function App() {
   const [page, setPage] = useState(readPage);
   useEffect(() => {
-    const titlePath = (
-      location.hash
-        ? '/' + location.hash.slice(1)
-        : location.pathname.replace(/\/$/, '') || '/'
-    ) as keyof typeof publicPages;
-    const pagePath = (
-      page === 'home' ? '/' : '/' + pages[page]
-    ) as keyof typeof publicPages;
-    const entry =
-      page === 'not-found'
-        ? {
-            title: 'Página indisponível | Pincel Guia',
-            description:
-              'Esse endereço não corresponde a uma página publicada no Pincel Guia.',
-          }
-        : (publicPages[titlePath] ?? publicPages[pagePath]);
-    applyPageMetadata(entry?.title ?? 'Pincel Guia', entry?.description);
-  }, [page]);
+    function syncMetadata() {
+      const path = '/' + readStudioPath().split('?')[0]!.replace(/\/+$/, '');
+      const entry = publicPages[path as keyof typeof publicPages];
+      if (!entry && path.startsWith('/academia/')) return;
+      applyPageMetadata(
+        entry?.title ?? 'Página indisponível | Pincel Guia',
+        entry?.description,
+        entry ? path : undefined,
+      );
+    }
+    syncMetadata();
+    window.addEventListener('popstate', syncMetadata);
+    window.addEventListener('hashchange', syncMetadata);
+    window.addEventListener('studio-navigate', syncMetadata);
+    return () => {
+      window.removeEventListener('popstate', syncMetadata);
+      window.removeEventListener('hashchange', syncMetadata);
+      window.removeEventListener('studio-navigate', syncMetadata);
+    };
+  }, []);
   const [visited, setVisited] = useState(() => new Set([page]));
   const [primerRequest, setPrimerRequest] = useState(0);
   const [initialPrimer, setInitialPrimer] = useState<PrimerSetup>();

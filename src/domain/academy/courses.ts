@@ -1,8 +1,4 @@
-import {
-  condorBrushGuide,
-  iwataCleaning,
-  wimpelManual,
-} from './workshop';
+import { condorBrushGuide, iwataCleaning, wimpelManual } from './workshop';
 
 export type MaterialComparison = {
   name: string;
@@ -64,7 +60,6 @@ export type Course = {
   title: string;
   description: string;
   level: string;
-  coverLesson: string;
   lessons: Lesson[];
 };
 export const starterKitChecklist = [
@@ -78,7 +73,6 @@ export const starterKitChecklist = [
 export const courses: Course[] = [
   {
     id: 'fundamentos',
-    coverLesson: 'first-mini',
     title: 'Fundamentos da pintura',
     description: 'Prepare a peça, aplique a cor-base e revise a pintura.',
     level: 'Iniciante',
@@ -230,7 +224,6 @@ export const courses: Course[] = [
   },
   {
     id: 'cel',
-    coverLesson: 'lines',
     title: 'Cel shading anime 2D',
     description: 'Construa luzes chapadas e defina os contornos.',
     level: 'Depois dos fundamentos',
@@ -356,7 +349,6 @@ export const courses: Course[] = [
   },
   {
     id: 'realismo',
-    coverLesson: 'realism-project',
     title: 'Realismo',
     description: 'Pratique transições suaves para dar volume.',
     level: 'Intermediário',
@@ -480,7 +472,6 @@ export const courses: Course[] = [
   },
   {
     id: 'efeitos',
-    coverLesson: 'nmm-gold',
     title: 'Iluminação, NMM e efeitos',
     description:
       'Domine luz zenital, pintura rápida (Slapchop), NMM e brilho OSL.',
@@ -592,7 +583,6 @@ export const courses: Course[] = [
   },
   {
     id: 'materiais',
-    coverLesson: 'primeira-pintura',
     title: 'Materiais e kit inicial',
     description:
       'Escolha o que realmente precisa comprar em cada etapa e compare opções econômicas e upgrades.',
@@ -630,8 +620,7 @@ export const courses: Course[] = [
             {
               id: 'ps',
               label: 'Plástico rígido (Kit)',
-              summary:
-                'Superfície lisa e estável, fácil de raspar e colar.',
+              summary: 'Superfície lisa e estável, fácil de raspar e colar.',
               recommendation:
                 'Raspe linhas de molde com lâmina a 90°, passe esponja abrasiva fina (#1000) nas áreas lisas e aplique qualquer primer para modelismo.',
             },
@@ -749,7 +738,9 @@ export const courses: Course[] = [
           },
           {
             name: 'Paleta e limpeza',
-            economical: { name: 'Pires branco, copo de água e papel absorvente' },
+            economical: {
+              name: 'Pires branco, copo de água e papel absorvente',
+            },
             upgrade: {
               name: 'The Army Painter Wet Palette',
               source:
@@ -824,11 +815,12 @@ export const courses: Course[] = [
           },
           {
             name: 'Paleta para misturar tons',
-            economical: { name: 'Pires branco e as tintas da primeira pintura' },
+            economical: {
+              name: 'Pires branco e as tintas da primeira pintura',
+            },
             upgrade: {
               name: 'Redgrass Everlasting Wet Palette',
-              source:
-                'https://www.redgrasscreative.com/category/wet-palette/',
+              source: 'https://www.redgrasscreative.com/category/wet-palette/',
             },
           },
         ],
@@ -898,8 +890,7 @@ export const courses: Course[] = [
             },
             upgrade: {
               name: 'Iwata Smart Jet Pro',
-              source:
-                'https://www.iwata-airbrush.com/iwata-smart-jet-pro.html',
+              source: 'https://www.iwata-airbrush.com/iwata-smart-jet-pro.html',
             },
           },
           {
@@ -939,3 +930,7 @@ export const academyLibrary: Resource[] = [
     ].map((resource) => [resource.url, resource]),
   ).values(),
 ];
+
+export function academyCourseCover(id: string) {
+  return `/artwork/academia/trilhas/${id}.webp`;
+}

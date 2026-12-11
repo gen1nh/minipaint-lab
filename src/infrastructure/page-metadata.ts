@@ -1,7 +1,12 @@
 const defaultDescription =
   'Cursos de pintura de miniaturas, guia de materiais e laboratório de cores.';
 
-function upsertMeta(selector: string, attr: 'name' | 'property', key: string, content: string) {
+function upsertMeta(
+  selector: string,
+  attr: 'name' | 'property',
+  key: string,
+  content: string,
+) {
   let node = document.querySelector<HTMLMetaElement>(selector);
   if (!node) {
     node = document.createElement('meta');
@@ -11,10 +16,27 @@ function upsertMeta(selector: string, attr: 'name' | 'property', key: string, co
   node.setAttribute('content', content);
 }
 
-export function applyPageMetadata(title: string, description?: string) {
+export function applyPageMetadata(
+  title: string,
+  description?: string,
+  path?: string,
+) {
   const nextDescription = description ?? defaultDescription;
   document.title = title;
-  upsertMeta('meta[name="description"]', 'name', 'description', nextDescription);
+  const canonical = document.querySelector<HTMLLinkElement>(
+    'link[rel="canonical"]',
+  );
+  if (canonical && path) {
+    const url = new URL(path, canonical.href).href;
+    canonical.href = url;
+    upsertMeta('meta[property="og:url"]', 'property', 'og:url', url);
+  }
+  upsertMeta(
+    'meta[name="description"]',
+    'name',
+    'description',
+    nextDescription,
+  );
   upsertMeta('meta[property="og:title"]', 'property', 'og:title', title);
   upsertMeta(
     'meta[property="og:description"]',

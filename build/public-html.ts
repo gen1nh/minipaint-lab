@@ -56,8 +56,8 @@ export function publicHtml(): Plugin {
         const description = escapeHtml(page.description);
         const url = origin ? escapeHtml(origin + path) : undefined;
         const imageUrl = origin
-          ? escapeHtml(origin + '/artwork/bancada-plexi83-800.webp')
-          : '/artwork/bancada-plexi83-800.webp';
+          ? escapeHtml(origin + '/artwork/home-hero-800.webp')
+          : '/artwork/home-hero-800.webp';
         const metadata = [
           '<meta name="description" content="' + description + '">',
           '<meta property="og:site_name" content="Pincel Guia">',
@@ -120,7 +120,9 @@ export function publicHtml(): Plugin {
         const imagePreload =
           path === '/'
             ? `<link rel="preload" as="image" media="(min-width: 661px)" imagesrcset="${escapeHtml(studioHeroMedia.srcSet)}" imagesizes="${escapeHtml(studioHeroMedia.sizes)}" fetchpriority="high">`
-            : '';
+            : path === '/academia'
+              ? '<link rel="preload" as="image" href="/artwork/academia/cursos.webp" fetchpriority="high">'
+              : '';
         const html = entry
           .replace(
             '</head>',

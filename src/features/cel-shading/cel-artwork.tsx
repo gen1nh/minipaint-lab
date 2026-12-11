@@ -4,11 +4,7 @@ import type { RegionPalettes } from './artwork-colors';
 
 const hairPlanes = ['deep', 'shadow', 'base', 'light', 'bright'];
 
-export default function CelArtwork({
-  palettes,
-}: {
-  palettes: RegionPalettes;
-}) {
+export default function CelArtwork({ palettes }: { palettes: RegionPalettes }) {
   const [showOriginal, setShowOriginal] = useState(false);
   const [raw, setRaw] = useState<string>();
   const [failed, setFailed] = useState(false);
@@ -72,10 +68,7 @@ export default function CelArtwork({
             alt={`Wikipe-tan ${showOriginal ? 'com as cores originais' : 'com as cores escolhidas para o cabelo'}`}
           />
         ) : (
-          <p
-            className="cel-artwork-loading"
-            role={failed ? 'alert' : 'status'}
-          >
+          <p className="cel-artwork-loading" role={failed ? 'alert' : 'status'}>
             {failed
               ? 'Não foi possível carregar esta ilustração.'
               : 'Carregando ilustração…'}
@@ -95,11 +88,19 @@ export default function CelArtwork({
         )}
       </div>
       <figcaption>
-        <a href="https://commons.wikimedia.org/wiki/File:Wikipe-tan_full_length.svg">
+        <a
+          href="https://commons.wikimedia.org/wiki/File:Wikipe-tan_full_length.svg"
+          target="_blank"
+          rel="noreferrer"
+        >
           Wikipe-tan
         </a>
         {' · Arte de Kasuga, vetor de Editor at Large · '}
-        <a href="https://creativecommons.org/licenses/by-sa/3.0/">
+        <a
+          href="https://creativecommons.org/licenses/by-sa/3.0/"
+          target="_blank"
+          rel="noreferrer"
+        >
           CC BY-SA 3.0
         </a>
         {

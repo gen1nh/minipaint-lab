@@ -11,6 +11,7 @@ module.exports = {
         'http://127.0.0.1:4185/academia/cursos/fundamentos/prep',
         'http://127.0.0.1:4185/laboratorio',
         'http://127.0.0.1:4185/encontrar-cores',
+        'http://127.0.0.1:4185/estilos-ia',
         'http://127.0.0.1:4185/cel-shading',
         'http://127.0.0.1:4185/meu-atelie',
         'http://127.0.0.1:4185/buscar',

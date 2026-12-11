@@ -88,6 +88,7 @@ function Viewport({
         role="region"
         tabIndex={status === 'ready' ? 0 : -1}
         aria-label="Prévia do modelo tridimensional"
+        aria-describedby="cel-keyboard-orbit"
       />
     </>
   );
@@ -268,13 +269,19 @@ export default function CelModelViewer({
         </label>
       </div>
 
-      <p>
+      <p id="cel-keyboard-orbit">
         Arraste para girar, use o scroll para zoom ou as setas e +/- com a
         prévia em foco.
       </p>
       <small>
         Modelo por{' '}
-        {model.link ? <a href={model.link}>{model.credit}</a> : model.credit}
+        {model.link ? (
+          <a href={model.link} target="_blank" rel="noreferrer">
+            {model.credit}
+          </a>
+        ) : (
+          model.credit
+        )}
       </small>
     </div>
   );

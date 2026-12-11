@@ -32,11 +32,7 @@ import {
 } from '../../infrastructure/material-cost-draft-store';
 import { ConfirmDialog, StudioDialog } from '../../ui/studio-dialog';
 import { StudioHeading } from '../../ui/studio-heading';
-import {
-  calculateBatchQuote,
-  materialCost,
-  roundCents,
-} from './material-cost';
+import { calculateBatchQuote, materialCost, roundCents } from './material-cost';
 import {
   normalizeLogoFile,
   quoteAccents,
@@ -501,8 +497,7 @@ export function MaterialCosts({ active }: { active: boolean }) {
   const proposalTotal = liveQuote?.total;
   // A prévia mostra uma proposta salva (não o preço do lote atual) quando
   // não há custos atuais e só resta o fallback do `prepared`.
-  const savedQuote =
-    liveQuote?.source === 'saved' ? liveQuote : undefined;
+  const savedQuote = liveQuote?.source === 'saved' ? liveQuote : undefined;
   const exportable =
     proposalTotal !== undefined &&
     proposalTotal > 0 &&
@@ -699,7 +694,17 @@ export function MaterialCosts({ active }: { active: boolean }) {
       <StudioHeading
         title="Orçamento"
         description="Calcule os gastos deste trabalho, defina seu preço e monte a proposta para o cliente — tudo numa só tela."
-      />
+      >
+        <button
+          type="button"
+          className="tool-secondary quote-preview-shortcut"
+          onClick={() =>
+            document.getElementById('quote-preview-heading')?.focus()
+          }
+        >
+          Ir para a prévia
+        </button>
+      </StudioHeading>
       {storageError && (
         <p role="status">
           O navegador não conseguiu salvar o rascunho. Os dados continuam nesta
@@ -1152,7 +1157,9 @@ export function MaterialCosts({ active }: { active: boolean }) {
                       : '—'}
                 </dd>
               </div>
-              {(savedQuote ? savedQuote.pieces > 1 : validPieces && pieces > 1) && (
+              {(savedQuote
+                ? savedQuote.pieces > 1
+                : validPieces && pieces > 1) && (
                 <div>
                   <dt>Preço por peça</dt>
                   <dd>
@@ -1218,8 +1225,8 @@ export function MaterialCosts({ active }: { active: boolean }) {
             )}
             {materials.length > 0 && !complete && (
               <p className="budget-status-hint is-pending">
-                Complete os itens pendentes em insumos para fechar o preço
-                deste trabalho.
+                Complete os itens pendentes em insumos para fechar o preço deste
+                trabalho.
               </p>
             )}
             <div
@@ -1256,7 +1263,9 @@ export function MaterialCosts({ active }: { active: boolean }) {
             aria-label="Prévia e exportação"
           >
             <div className="quote-preview-head">
-              <h2>Prévia da proposta</h2>
+              <h2 id="quote-preview-heading" tabIndex={-1}>
+                Prévia da proposta
+              </h2>
               <div className="quote-template-controls">
                 <div
                   className="quote-theme-pills"
@@ -1299,10 +1308,12 @@ export function MaterialCosts({ active }: { active: boolean }) {
             </div>
             <article
               className="quote-document"
-              data-theme={
-                (proposal.quoteTheme || 'editorial') as QuoteThemeId
+              data-theme={(proposal.quoteTheme || 'editorial') as QuoteThemeId}
+              style={
+                {
+                  '--quote-accent': proposal.quoteAccent || '#ff6b4a',
+                } as CSSProperties
               }
-              style={{ '--quote-accent': proposal.quoteAccent || '#ff6b4a' } as CSSProperties}
               aria-label="Prévia do orçamento"
             >
               <header className="quote-doc-banner">
@@ -1319,9 +1330,7 @@ export function MaterialCosts({ active }: { active: boolean }) {
                     </span>
                   )}
                   <div>
-                    <strong>
-                      {proposal.seller.trim() || 'Seu ateliê'}
-                    </strong>
+                    <strong>{proposal.seller.trim() || 'Seu ateliê'}</strong>
                     <span>
                       {proposal.contact.trim() ||
                         'Impressão 3D, pintura e modelagem sob encomenda'}
@@ -1336,7 +1345,9 @@ export function MaterialCosts({ active }: { active: boolean }) {
               <div className="quote-doc-meta">
                 <div>
                   <small>Para o cliente</small>
-                  <strong>{proposal.client.trim() || 'Não especificado'}</strong>
+                  <strong>
+                    {proposal.client.trim() || 'Não especificado'}
+                  </strong>
                 </div>
                 <div>
                   <small>Emissor</small>

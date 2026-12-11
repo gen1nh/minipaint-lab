@@ -112,7 +112,9 @@ test('opens and switches 3D models automatically and can return to the illustrat
     .poll(() => downloads)
     .toContain('/artwork/cel-3d/gothic_statue.glb');
   await expect(page.getByRole('button', { name: /Escultura/ })).toBeVisible();
-  await page.getByRole('combobox', { name: 'Modelo 3D' }).selectOption('marble');
+  await page
+    .getByRole('combobox', { name: 'Modelo 3D' })
+    .selectOption('marble');
   await expect
     .poll(() => downloads)
     .toContain('/artwork/cel-3d/marble_bust_01.glb');
@@ -252,9 +254,7 @@ test('archives the current proposal only after confirmation', async ({
     name: 'Salvar no histórico e começar um novo trabalho?',
   });
   await dialog.getByRole('button', { name: 'Cancelar' }).click();
-  await expect(
-    page.getByRole('group', { name: /Resina/ }),
-  ).toBeVisible();
+  await expect(page.getByRole('group', { name: /Resina/ })).toBeVisible();
   await expect(page.getByRole('cell', { name: /30,00/ })).toBeVisible();
   await page
     .getByRole('button', {
@@ -336,6 +336,42 @@ test('restores the complete atelier backup in a new profile', async ({
     page.getByRole('img', { name: 'Foto antes da pintura' }),
   ).toBeVisible();
   await page.keyboard.press('Escape');
+  await page.evaluate(() => {
+    localStorage.setItem(
+      'minipaint:owned-paints:v1',
+      JSON.stringify(['test-paint']),
+    );
+    localStorage.setItem(
+      'minipaint:material-costs:v1',
+      JSON.stringify({
+        batch: '1',
+        materials: [],
+        presets: [
+          {
+            id: 5,
+            name: 'Resina de bancada',
+            unit: 'g',
+            price: '100',
+            packageSize: '500',
+            used: '15',
+          },
+        ],
+        archive: [
+          {
+            pieces: 2,
+            total: 120,
+            fields: {
+              seller: 'Ateliê',
+              client: 'Cliente',
+              project: 'Proposta antiga',
+              validity: '',
+              terms: '',
+            },
+          },
+        ],
+      }),
+    );
+  });
   await page.getByText('Backup de receitas', { exact: true }).click();
   const pending = page.waitForEvent('download');
   await page
@@ -351,6 +387,14 @@ test('restores the complete atelier backup in a new profile', async ({
       .getByLabel('Importar backup (adiciona receitas)')
       .setInputFiles(path!);
     await expect(fresh.getByText('Backup do Ateliê restaurado.')).toBeVisible();
+    const restored = await fresh.evaluate(() => ({
+      paints: JSON.parse(localStorage.getItem('minipaint:owned-paints:v1')!),
+      budget: JSON.parse(localStorage.getItem('minipaint:material-costs:v1')!),
+    }));
+    expect(restored.paints).toEqual(['test-paint']);
+    expect(restored.budget.presets[0].name).toBe('Resina de bancada');
+    expect(restored.budget.archive[0].fields.project).toBe('Proposta antiga');
+
     await fresh.getByRole('button', { name: edit }).click();
     await expect(fresh.getByLabel('Peça testada')).toHaveValue(
       'Busto restaurado',

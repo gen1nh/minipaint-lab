@@ -5,6 +5,7 @@ import {
   MediaCard,
   MediaGrid,
   VideoCover,
+  CoverImage,
   youtubeEmbedUrl,
   youtubeWatchUrl,
 } from '../../ui/media-card';
@@ -14,8 +15,8 @@ import { useStudioNotice } from '../../ui/studio-notice';
 import { StudioHeading } from '../../ui/studio-heading';
 import { useEffect, useRef, useState } from 'react';
 import { withStorageLock } from '../../infrastructure/storage-lock';
-import { applyPageMetadata } from '../../infrastructure/page-metadata';
 import { academyPublicPages } from '../../domain/academy/public-pages';
+import { applyPageMetadata } from '../../infrastructure/page-metadata';
 import {
   navigateStudio,
   onStudioBack,
@@ -32,6 +33,7 @@ import {
   Check,
 } from 'lucide-react';
 import {
+  academyCourseCover,
   academyLibrary,
   courses,
   starterKitChecklist,
@@ -116,6 +118,12 @@ const modules = [
     title: 'Projetos por estilo',
     description: 'Demonstrações e treinos de anime, realismo e fantasia.',
     image: '/artwork/academia/projetos.webp',
+  },
+  {
+    view: 'course',
+    title: 'Materiais e kit inicial',
+    description: 'Escolha o kit e prepare sua bancada para a primeira pintura.',
+    image: '/artwork/academia/materiais.webp',
   },
   {
     view: 'tips',
@@ -252,26 +260,21 @@ export function Academy({
     return onStudioBack(restore);
   }, []);
   useEffect(() => {
-    const syncMeta = () => {
-      const normalized =
-        '/' + readStudioPath().split('?')[0]!.replace(/\/+$/, '');
-      const entry = academyPublicPages[normalized];
-      if (entry) applyPageMetadata(entry.title, entry.description);
-      else if (normalized === '/academia') {
-        applyPageMetadata(
-          'Academia de pintura de miniaturas | Pincel Guia',
-          'Encontre cursos gratuitos de pintura de miniaturas, projetos de anime e realismo, vídeos de bancada e guias em PDF.',
-        );
-      }
-    };
-    syncMeta();
-    window.addEventListener('popstate', syncMeta);
-    window.addEventListener('studio-navigate', syncMeta);
+    function syncMetadata() {
+      const path = '/' + readStudioPath().split('?')[0]!.replace(/\/+$/, '');
+      if (!path.startsWith('/academia/')) return;
+      const entry = academyPublicPages[path];
+      if (entry) applyPageMetadata(entry.title, entry.description, path);
+      else if (!readRoute().available) applyPageMetadata('Página indisponível | Pincel Guia');
+    }
+    syncMetadata();
+    window.addEventListener('popstate', syncMetadata);
+    window.addEventListener('studio-navigate', syncMetadata);
     return () => {
-      window.removeEventListener('popstate', syncMeta);
-      window.removeEventListener('studio-navigate', syncMeta);
+      window.removeEventListener('popstate', syncMetadata);
+      window.removeEventListener('studio-navigate', syncMetadata);
     };
-  }, [view]);
+  }, []);
 
   const fallbackBack =
     view === 'course' ? 'Voltar aos cursos' : 'Voltar à Academia';
@@ -529,10 +532,7 @@ export function Academy({
         </SectionCallout>
       )}
       {view === 'home' && (
-        <MediaGrid
-          aria-label="Módulos da Academia"
-          role="region"
-        >
+        <MediaGrid aria-label="Módulos da Academia" role="region">
           {modules.map(
             ({ view: destination, title, description, image }, index) => (
               <MediaCard
@@ -540,9 +540,14 @@ export function Academy({
                 id={'academy-module-' + destination}
                 ref={index === 0 ? firstModule : undefined}
                 data-module={destination}
-                onClick={() => navigate(destination)}
+                onClick={() =>
+                  navigate(
+                    destination,
+                    destination === 'course' ? 'materiais' : undefined,
+                  )
+                }
                 image={image}
-                priority
+                priority={index === 0}
                 title={title}
                 description={description}
               />
@@ -560,9 +565,6 @@ export function Academy({
         <section className="tool-surface academy-roadmap">
           <ol className="academy-course-grid">
             {courses.map((item) => {
-              const cover = item.lessons.find(
-                (entry) => entry.id === item.coverLesson,
-              )?.video;
               const finished = item.lessons.filter((tip) =>
                 done.includes(item.id + '/' + tip.id),
               ).length;
@@ -579,21 +581,17 @@ export function Academy({
                     className="academy-roadmap-course"
                     onClick={() => navigate('course', item.id)}
                   >
-                    {cover && (
-                      <div className="academy-course-thumb">
-                        <VideoCover
-                          className="academy-course-cover"
-                          id={cover.id}
-                          loading="eager"
-                        />
-                        <span
-                          className="academy-course-badge"
-                          aria-hidden="true"
-                        >
-                          {videoCount} vídeos
-                        </span>
-                      </div>
-                    )}
+                    <div className="academy-course-thumb">
+                      <CoverImage
+                        className="academy-course-cover"
+                        src={academyCourseCover(item.id)}
+                        width={480}
+                        height={270}
+                      />
+                      <span className="academy-course-badge" aria-hidden="true">
+                        {videoCount} vídeos
+                      </span>
+                    </div>
                     <span className="academy-course-body">
                       <strong>{item.title}</strong>
                       <small className="academy-course-desc">
@@ -691,6 +689,8 @@ export function Academy({
                     <a
                       className="academy-video-link"
                       href={youtubeWatchUrl(video.id)}
+                      target="_blank"
+                      rel="noreferrer"
                     >
                       Abrir vídeo original no YouTube{' '}
                       <ArrowUpRight size={15} aria-hidden="true" />

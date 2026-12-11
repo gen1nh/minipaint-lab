@@ -180,9 +180,7 @@ test('budget searches and confirms a material in place before creating a PDF', a
   expect(await page.evaluate(() => window.scrollY)).toBe(before);
   await price.fill('1.200,00');
   await dialog.getByLabel(/Quantidade gasta/).fill('25');
-  await dialog
-    .getByRole('button', { name: 'Incluir neste trabalho' })
-    .click();
+  await dialog.getByRole('button', { name: 'Incluir neste trabalho' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(add).toBeFocused();
   await expect(
@@ -265,9 +263,7 @@ test('budget searches and confirms a material in place before creating a PDF', a
   const presets = page.getByLabel('Insumos salvos');
   const resin = presets.getByRole('option', { name: /Resina Anycubic/ });
   await presets.selectOption({ label: await resin.innerText() });
-  await page
-    .getByRole('button', { name: 'Usar neste trabalho' })
-    .click();
+  await page.getByRole('button', { name: 'Usar neste trabalho' }).click();
   await expect(
     page.getByRole('group', { name: /Resina Anycubic/ }),
   ).toHaveCount(2);
@@ -292,9 +288,7 @@ test('budget keeps concurrent edits and uses consistent units and cent rounding'
   await dialog.getByLabel('Unidade').selectOption('kg');
   await expect(dialog.getByLabel(/Quantidade na embalagem/)).toHaveValue('1');
   await expect(dialog.getByLabel(/Quantidade gasta/)).toHaveValue('1');
-  await dialog
-    .getByRole('button', { name: 'Incluir neste trabalho' })
-    .click();
+  await dialog.getByRole('button', { name: 'Incluir neste trabalho' }).click();
   await expect(page.locator('.quote-price-summary dd').first()).toHaveText(
     /1,01/,
   );
@@ -313,7 +307,9 @@ test('budget keeps concurrent edits and uses consistent units and cent rounding'
     'Lote para exposição',
   );
   await page.reload();
-  await expect(page.getByLabel('Quantas peças neste trabalho?')).toHaveValue('4');
+  await expect(page.getByLabel('Quantas peças neste trabalho?')).toHaveValue(
+    '4',
+  );
   await page.getByRole('button', { name: /Editar Resina Anycubic/ }).click();
   await dialog.getByRole('button', { name: 'Remover insumo' }).click();
   await expect(
@@ -1110,6 +1106,7 @@ test('atelier searches by paint and saves application notes across reloads', asy
 
 test('academy roadmap opens the expanded course', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
+  await page.route('https://i.ytimg.com/**', (route) => route.abort());
   await page.goto('/#academia');
   await page.getByRole('button', { name: /^Cursos/ }).click();
   await expect(
@@ -1117,9 +1114,9 @@ test('academy roadmap opens the expanded course', async ({ page }) => {
   ).toBeFocused();
   const roadmap = page.locator('.academy-roadmap');
   await expect(roadmap.getByRole('listitem')).toHaveCount(5);
-  await expect(roadmap.locator('img[src^="https://i.ytimg.com/"]')).toHaveCount(
-    5,
-  );
+  await expect(
+    roadmap.locator('img[src^="/artwork/academia/trilhas/"]'),
+  ).toHaveCount(5);
   await expect(
     roadmap.getByRole('button', { name: /^Iluminação, NMM e efeitos/ }),
   ).toBeVisible();
@@ -1327,4 +1324,56 @@ test('AI styles page generates a local study from an uploaded miniature photo an
   await expect(
     page.getByRole('heading', { name: 'Paleta cel shading' }),
   ).toBeVisible();
+});
+
+test('discarding a pending AI generation keeps the new photo and its local study', async ({
+  page,
+}) => {
+  await page.goto('/estilos-ia');
+  const input = page.getByLabel('Foto da miniatura ou peça');
+  const photo = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGNkaGBgYGJgYAAAEQAFATqR3gAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  await input.setInputFiles({
+    name: 'primeira.png',
+    mimeType: 'image/png',
+    buffer: photo,
+  });
+  const generate = page.getByRole('button', { name: 'Imaginar com IA' });
+  await expect(generate).toBeEnabled();
+
+  const release = Promise.withResolvers<void>();
+  const completed = Promise.withResolvers<void>();
+  await page.route(
+    'https://pincel-guia-ai-style.resin-cam-worker.workers.dev/**',
+    async (route) => {
+      await release.promise;
+      try {
+        await route.fulfill({ json: { image: photo.toString('base64') } });
+      } finally {
+        completed.resolve();
+      }
+    },
+  );
+
+  const sent = page.waitForRequest((request) =>
+    request.url().includes('workers.dev'),
+  );
+  await generate.click();
+  await sent;
+  await input.setInputFiles({
+    name: 'segunda.png',
+    mimeType: 'image/png',
+    buffer: photo,
+  });
+  await expect(
+    page.locator('figcaption').filter({ hasText: 'segunda.png' }),
+  ).toBeVisible();
+  release.resolve();
+  await completed.promise;
+  await expect(generate).toBeEnabled();
+  await expect(
+    page.getByRole('button', { name: 'IA', exact: true }),
+  ).toHaveCount(0);
 });

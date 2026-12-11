@@ -124,7 +124,9 @@ export function mountCelModel(
   const painted: Array<{
     mesh: THREE.Mesh;
     original: THREE.Material[];
-    bands: Array<{ regionKey: string; shader: THREE.ShaderMaterial } | undefined>;
+    bands: Array<
+      { regionKey: string; shader: THREE.ShaderMaterial } | undefined
+    >;
     multiple: boolean;
   }> = [];
   const outlines: THREE.Mesh[] = [];
@@ -306,7 +308,9 @@ export function mountCelModel(
     ).normalize();
 
     keyLight.target.position.copy(controls.target);
-    keyLight.position.copy(controls.target).addScaledVector(dir, modelExtent * 4);
+    keyLight.position
+      .copy(controls.target)
+      .addScaledVector(dir, modelExtent * 4);
     viewLight.copy(dir).transformDirection(camera.matrixWorldInverse);
 
     for (const [regionKey, material] of replacements) {
@@ -419,11 +423,22 @@ export function mountCelModel(
   });
 
   function onKey(event: KeyboardEvent) {
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    const step = 0.24;
+    const move = {
+      ArrowLeft: [-step, 0],
+      ArrowRight: [step, 0],
+      ArrowUp: [0, -step],
+      ArrowDown: [0, step],
+    }[event.key];
+    if (move) {
       event.preventDefault();
+      const [horizontal, vertical] = move as [number, number];
       const offset = camera.position.clone().sub(controls.target);
-      offset.applyAxisAngle(camera.up, event.key === 'ArrowLeft' ? -0.24 : 0.24);
-      camera.position.copy(controls.target).add(offset);
+      const orbit = new THREE.Spherical().setFromVector3(offset);
+      orbit.theta += horizontal;
+      orbit.phi += vertical;
+      orbit.makeSafe();
+      camera.position.setFromSpherical(orbit).add(controls.target);
       controls.update();
       needsRender = true;
     } else if (event.key === '+' || event.key === '=') {

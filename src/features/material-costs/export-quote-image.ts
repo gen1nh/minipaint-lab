@@ -17,7 +17,17 @@ function wrapCanvasText(
       const candidate = current ? `${current} ${word}` : word;
       if (ctx.measureText(candidate).width > maxWidth) {
         if (current) lines.push(current);
-        current = word;
+        current = '';
+        for (const character of word) {
+          if (
+            current &&
+            ctx.measureText(current + character).width > maxWidth
+          ) {
+            lines.push(current);
+            current = '';
+          }
+          current += character;
+        }
       } else {
         current = candidate;
       }
@@ -70,7 +80,8 @@ export async function exportQuoteImage(
 
   const sellerText = proposal.seller.trim() || 'Ateliê Responsável';
   const contactText =
-    proposal.contact.trim() || 'Impressão 3D, pintura e modelagem sob encomenda';
+    proposal.contact.trim() ||
+    'Impressão 3D, pintura e modelagem sob encomenda';
   const clientText = proposal.client.trim() || 'Não informado';
   const projectText = proposal.project.trim() || 'Serviço sob encomenda';
   const validityText = proposal.validity
@@ -95,14 +106,55 @@ export async function exportQuoteImage(
     ? wrapCanvasText(mCtx, termsText, contentW - 36)
     : [];
 
-  const headerH = isStudio ? 210 : 190;
-  const metaH = 114;
+  const sellerFont = isEditorial
+    ? 'italic 400 34px "Instrument Serif", Georgia, serif'
+    : '700 32px "Instrument Sans", system-ui, sans-serif';
+  const contactFont = '400 20px "Instrument Sans", system-ui, sans-serif';
+  const metaFont = '700 22px "Instrument Sans", system-ui, sans-serif';
+  mCtx.font = sellerFont;
+  const sellerLines = wrapCanvasText(mCtx, sellerText, 625);
+  mCtx.font = contactFont;
+  const contactLines = wrapCanvasText(mCtx, contactText, 625);
+  mCtx.font = metaFont;
+  const metaCols = [
+    {
+      label: 'PARA O CLIENTE',
+      lines: wrapCanvasText(mCtx, clientText, 300),
+      x: padX + 28,
+    },
+    {
+      label: 'EMISSOR',
+      lines: wrapCanvasText(mCtx, sellerText, 300),
+      x: padX + 360,
+    },
+    {
+      label: 'VALIDADE',
+      lines: wrapCanvasText(mCtx, validityText, 218),
+      x: padX + 690,
+    },
+  ];
+  const headerH = Math.max(
+    isStudio ? 210 : 190,
+    116 + sellerLines.length * 38 + contactLines.length * 26,
+  );
+  const metaH =
+    114 + (Math.max(...metaCols.map(({ lines }) => lines.length)) - 1) * 29;
   const rowH = Math.max(106, projLines.length * 34 + 62);
   const totalBoxH = pieces > 1 ? 136 : 108;
   const termsH = termsLines.length ? 54 + termsLines.length * 32 + 28 : 0;
   const footerH = 88;
   const totalHeight =
-    headerH + 40 + metaH + 40 + 52 + rowH + 34 + totalBoxH + 42 + termsH + footerH;
+    headerH +
+    40 +
+    metaH +
+    40 +
+    52 +
+    rowH +
+    34 +
+    totalBoxH +
+    42 +
+    termsH +
+    footerH;
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -134,7 +186,7 @@ export async function exportQuoteImage(
   // Logo or Monogram badge
   const logoSize = 72;
   const logoX = padX;
-  const logoY = Math.round((headerH - logoSize) / 2) + 4;
+  const logoY = 61;
   if (logoImg) {
     const ratio = Math.min(
       logoSize / logoImg.naturalWidth,
@@ -153,7 +205,13 @@ export async function exportQuoteImage(
     ctx.fillStyle = isStudio ? accent : isEditorial ? ink : cardBg;
     if (isEditorial) {
       ctx.beginPath();
-      ctx.arc(logoX + logoSize / 2, logoY + logoSize / 2, logoSize / 2, 0, Math.PI * 2);
+      ctx.arc(
+        logoX + logoSize / 2,
+        logoY + logoSize / 2,
+        logoSize / 2,
+        0,
+        Math.PI * 2,
+      );
       ctx.fill();
     } else {
       ctx.fillRect(logoX, logoY, logoSize, logoSize);
@@ -174,14 +232,20 @@ export async function exportQuoteImage(
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = isStudio ? alabaster : ink;
-  ctx.font = isEditorial
-    ? 'italic 400 34px "Instrument Serif", Georgia, serif'
-    : '700 32px "Instrument Sans", system-ui, sans-serif';
-  ctx.fillText(sellerText, logoX + logoSize + 24, logoY + 30);
-
+  ctx.font = sellerFont;
+  const brandX = logoX + logoSize + 24;
+  sellerLines.forEach((line, index) =>
+    ctx.fillText(line, brandX, logoY + 30 + index * 38),
+  );
   ctx.fillStyle = isStudio ? mutedLight : muted;
-  ctx.font = '400 20px "Instrument Sans", system-ui, sans-serif';
-  ctx.fillText(contactText, logoX + logoSize + 24, logoY + 60);
+  ctx.font = contactFont;
+  contactLines.forEach((line, index) =>
+    ctx.fillText(
+      line,
+      brandX,
+      logoY + 22 + sellerLines.length * 38 + index * 26,
+    ),
+  );
 
   // Header right title
   ctx.textAlign = 'right';
@@ -203,19 +267,14 @@ export async function exportQuoteImage(
   ctx.lineWidth = 2;
   ctx.strokeRect(padX, y, contentW, metaH);
 
-  const metaCols = [
-    ['PARA O CLIENTE', clientText, padX + 28],
-    ['EMISSOR', sellerText, padX + 360],
-    ['VALIDADE', validityText, padX + 690],
-  ] as const;
   ctx.textAlign = 'left';
-  for (const [label, val, cx] of metaCols) {
+  for (const { label, lines, x } of metaCols) {
     ctx.fillStyle = muted;
     ctx.font = '700 15px "Instrument Sans", system-ui, sans-serif';
-    ctx.fillText(label, cx, y + 40);
+    ctx.fillText(label, x, y + 40);
     ctx.fillStyle = ink;
-    ctx.font = '700 22px "Instrument Sans", system-ui, sans-serif';
-    ctx.fillText(val, cx, y + 78);
+    ctx.font = metaFont;
+    lines.forEach((line, index) => ctx.fillText(line, x, y + 78 + index * 29));
   }
 
   // Table header
@@ -313,13 +372,7 @@ export async function exportQuoteImage(
   ctx.fillStyle = muted;
   ctx.font = '400 17px "Instrument Sans", system-ui, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText(
-    proposal.seller.trim()
-      ? `${sellerText} · Válido até ${validityText}`
-      : 'Proposta gerada no Pincel Guia',
-    padX,
-    footerY + 6,
-  );
+  ctx.fillText('Proposta gerada no Pincel Guia', padX, footerY + 6);
   ctx.textAlign = 'right';
   const now = new Date();
   const issued = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
